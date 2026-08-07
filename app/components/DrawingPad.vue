@@ -7,8 +7,10 @@ const props = withDefaults(
     /** Reset pad when this changes (e.g. subject id + card index). */
     resetKey?: string | number
     size?: number
+    /** Show strokes only; no new drawing. */
+    readonly?: boolean
   }>(),
-  { size: 280 },
+  { size: 280, readonly: false },
 )
 
 const emit = defineEmits<{
@@ -51,6 +53,7 @@ function pointerPos(e: PointerEvent): Point {
 }
 
 function onPointerDown(e: PointerEvent) {
+  if (props.readonly) return
   const canvas = canvasRef.value
   if (!canvas) return
   e.preventDefault()
@@ -60,14 +63,14 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (!drawing.value) return
+  if (props.readonly || !drawing.value) return
   e.preventDefault()
   current.push(pointerPos(e))
   redraw(true)
 }
 
 function onPointerUp(e: PointerEvent) {
-  if (!drawing.value) return
+  if (props.readonly || !drawing.value) return
   e.preventDefault()
   drawing.value = false
   if (current.length > 1) {
@@ -86,7 +89,6 @@ function redraw(includeCurrent = false) {
   const css = cssSize()
   ctx.clearRect(0, 0, css, css)
 
-  // Guide square
   ctx.strokeStyle = '#e8e4de'
   ctx.lineWidth = 1
   ctx.strokeRect(0.5, 0.5, css - 1, css - 1)
@@ -118,6 +120,7 @@ function redraw(includeCurrent = false) {
 }
 
 function clear() {
+  if (props.readonly) return
   strokes.value = []
   current = []
   emit('strokes', [])
@@ -125,14 +128,17 @@ function clear() {
 }
 
 function undo() {
-  if (!strokes.value.length) return
+  if (props.readonly || !strokes.value.length) return
   strokes.value = strokes.value.slice(0, -1)
   emit('strokes', strokes.value)
   redraw()
 }
 
 function reset() {
-  clear()
+  strokes.value = []
+  current = []
+  emit('strokes', [])
+  redraw()
 }
 
 watch(
@@ -143,6 +149,11 @@ watch(
       setupCanvas()
     })
   },
+)
+
+watch(
+  () => props.readonly,
+  () => nextTick(redraw),
 )
 
 onMounted(() => {
@@ -158,7 +169,8 @@ defineExpose({ clear, undo, strokeCount, strokes })
 </script>
 
 <template>
-  <div class="pad">
+  <div class="pad" :class="{ 'is-readonly': readonly }">
+    <p v-if="readonly" class="pad-label">Your writing</p>
     <canvas
       ref="canvasRef"
       class="canvas"
@@ -169,7 +181,7 @@ defineExpose({ clear, undo, strokeCount, strokes })
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
     />
-    <div class="toolbar">
+    <div v-if="!readonly" class="toolbar">
       <span class="muted">{{ strokeCount }} stroke{{ strokeCount === 1 ? '' : 's' }}</span>
       <button type="button" class="btn btn-ghost" :disabled="!strokeCount" @click="undo">
         Undo
@@ -178,7 +190,8 @@ defineExpose({ clear, undo, strokeCount, strokes })
         Clear
       </button>
     </div>
-    <p class="tip">Optional — stylus or finger. Paper is fine too.</p>
+    <p v-if="!readonly" class="tip">Optional — stylus or finger. Paper is fine too.</p>
+    <p v-else-if="!strokeCount" class="tip">No drawing this time (paper is fine).</p>
   </div>
 </template>
 
@@ -189,6 +202,12 @@ defineExpose({ clear, undo, strokeCount, strokes })
   align-items: center;
   gap: 0.4rem;
 }
+.pad-label {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #666;
+}
 .canvas {
   display: block;
   background: #fffefb;
@@ -198,6 +217,10 @@ defineExpose({ clear, undo, strokeCount, strokes })
   cursor: crosshair;
   max-width: 100%;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 2%);
+}
+.is-readonly .canvas {
+  cursor: default;
+  touch-action: auto;
 }
 .toolbar {
   display: flex;

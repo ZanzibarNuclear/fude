@@ -64,8 +64,15 @@ a:hover {
 }
 .nav .brand {
   font-weight: 700;
-  color: var(--ink);
+  color: var(--accent);
   margin-right: auto;
+  font-size: 1.45rem;
+  line-height: 1;
+  text-decoration: none;
+}
+.nav .brand:hover {
+  text-decoration: none;
+  opacity: 0.85;
 }
 .nav a {
   color: var(--muted);
@@ -157,25 +164,28 @@ a:hover {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
 }
 .stat {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  padding: 0.4rem 0.25rem;
   text-align: center;
+  min-width: 0;
 }
 .stat .n {
-  font-size: 1.45rem;
+  font-size: 1.1rem;
   font-weight: 700;
   line-height: 1.1;
 }
 .stat .l {
-  font-size: 0.8rem;
+  font-size: 0.62rem;
   color: var(--muted);
-  margin-top: 0.25rem;
+  margin-top: 0.15rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 label.field {

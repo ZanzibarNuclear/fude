@@ -55,7 +55,8 @@ export interface AppSettings {
   lastSyncAt: string | null
 }
 
-export type CardKind = 'lesson' | 'practice' | 'review'
+/** One queue entry per kanji: new (lesson→practice) or review. */
+export type CardKind = 'new' | 'review'
 
 export interface SessionCard {
   kind: CardKind

@@ -2,43 +2,73 @@
 useHead({ title: '書き方練習' })
 
 const { settings, ready: settingsReady } = useSettings()
-const { catalog, summary, kanjiSorted, syncing, syncError, sync, ready: catalogReady } =
-  useWkCatalog()
+const {
+  summary,
+  kanjiSorted,
+  syncing,
+  syncError,
+  sync,
+  ready: catalogReady,
+} = useWkCatalog()
 const db = useWritingDb()
+
+const loadError = ref<string | null>(null)
+const autoSyncTried = ref(false)
+
+const hasCatalog = computed(() => (summary.value.kanjiCount ?? 0) > 0)
+
+const booting = computed(
+  () => !settingsReady.value || !catalogReady.value || !db.ready.value,
+)
+
+const loading = computed(() => booting.value || (syncing.value && !hasCatalog.value))
 
 const reviewsDue = computed(() => db.reviewsDue())
 const started = computed(() => db.startedIds())
 const remainingNew = computed(() =>
   kanjiSorted.value.filter((k) => !started.value.has(k.id)).length,
 )
+const newThisSession = computed(() =>
+  Math.min(settings.value.newPerSession, remainingNew.value),
+)
 const inProgress = computed(() =>
   db.list().filter((a) => a.startedAt && a.srsStage > 0 && a.srsStage < 9).length,
 )
 const burned = computed(() => db.list().filter((a) => a.srsStage >= 9).length)
 
-const nextNew = computed(() => {
-  const k = kanjiSorted.value.find((x) => !started.value.has(x.id))
-  return k ? `L${k.data.level} ${k.data.characters}` : '—'
-})
-
-const hasCatalog = computed(() => (summary.value.kanjiCount ?? 0) > 0)
-
-const canSession = computed(
-  () =>
-    Boolean(settings.value.token) &&
-    hasCatalog.value &&
-    (reviewsDue.value.length > 0 || remainingNew.value > 0),
+const canReview = computed(
+  () => Boolean(settings.value.token) && hasCatalog.value && reviewsDue.value.length > 0,
+)
+const canNew = computed(
+  () => Boolean(settings.value.token) && hasCatalog.value && remainingNew.value > 0,
 )
 
-async function doSync() {
-  await sync(settings.value.token)
-}
+const needsToken = computed(
+  () => settingsReady.value && !settings.value.token && !loading.value,
+)
+
+const showError = computed(() => {
+  if (loading.value || needsToken.value) return false
+  if (syncError.value && !hasCatalog.value) return true
+  if (loadError.value) return true
+  return false
+})
+
+const errorMessage = computed(
+  () => loadError.value || syncError.value || 'Something went wrong loading your data.',
+)
 
 watch(
-  [settingsReady, catalogReady, () => settings.value.token],
-  ([sReady, cReady, token]) => {
-    if (sReady && cReady && token && !hasCatalog.value && !syncing.value) {
-      doSync().catch(() => {})
+  [settingsReady, catalogReady, () => settings.value.token, () => hasCatalog.value],
+  async ([sReady, cReady, token, catalog]) => {
+    if (!sReady || !cReady || !db.ready.value) return
+    if (!token || catalog || syncing.value || autoSyncTried.value) return
+    autoSyncTried.value = true
+    loadError.value = null
+    try {
+      await sync(token as string)
+    } catch (e) {
+      loadError.value = e instanceof Error ? e.message : 'Failed to sync catalog'
     }
   },
   { immediate: true },
@@ -48,7 +78,7 @@ watch(
 <template>
   <div class="page">
     <nav class="nav">
-      <NuxtLink to="/" class="brand">書き方練習</NuxtLink>
+      <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
       <NuxtLink to="/">Home</NuxtLink>
       <NuxtLink to="/settings">Settings</NuxtLink>
     </nav>
@@ -56,36 +86,48 @@ watch(
     <div class="stack">
       <header>
         <h1>書き方練習</h1>
-        <p class="muted">
-          Clues are on/kun + vocab in hiragana. Write with stylus or paper, reveal stroke
-          order, self-grade.
-        </p>
       </header>
 
-      <div v-if="!settings.token" class="card">
-        <p>
-          Add your WaniKani API token in
-          <NuxtLink to="/settings">Settings</NuxtLink> to load the kanji catalog.
+      <div v-if="loading" class="card loading-card" aria-busy="true" aria-live="polite">
+        <div class="spinner" aria-hidden="true" />
+        <p class="muted" style="margin: 0">
+          {{ syncing ? 'Syncing catalog from WaniKani…' : 'Loading…' }}
         </p>
       </div>
 
-      <div v-else class="stack">
+      <div v-else-if="needsToken" class="card">
+        <p style="margin: 0">
+          Add your WaniKani API token in
+          <NuxtLink to="/settings">Settings</NuxtLink> to get started.
+        </p>
+      </div>
+
+      <div v-else-if="showError" class="card">
+        <p style="margin: 0; color: var(--danger)">{{ errorMessage }}</p>
+        <p class="muted" style="margin: 0.5rem 0 0">
+          Check your connection and token in
+          <NuxtLink to="/settings">Settings</NuxtLink>, then use
+          <strong>Save &amp; sync catalog</strong>.
+        </p>
+      </div>
+
+      <template v-else>
         <div class="stat-grid">
           <div class="stat">
             <div class="n">{{ reviewsDue.length }}</div>
             <div class="l">Reviews due</div>
           </div>
           <div class="stat">
-            <div class="n">{{ Math.min(settings.newPerSession, remainingNew) }}</div>
-            <div class="l">New this session</div>
+            <div class="n">{{ newThisSession }}</div>
+            <div class="l">New available</div>
+          </div>
+          <div class="stat">
+            <div class="n">{{ inProgress }}</div>
+            <div class="l">In progress</div>
           </div>
           <div class="stat">
             <div class="n">{{ remainingNew }}</div>
             <div class="l">New remaining</div>
-          </div>
-          <div class="stat">
-            <div class="n">{{ inProgress }}</div>
-            <div class="l">In SRS</div>
           </div>
           <div class="stat">
             <div class="n">{{ burned }}</div>
@@ -93,50 +135,78 @@ watch(
           </div>
         </div>
 
-        <div class="card stack">
-          <p class="muted" style="margin: 0">
-            Catalog (Neon):
-            <template v-if="hasCatalog">
-              {{ summary.kanjiCount }} kanji · {{ summary.vocabCount }} vocab
-              <template v-if="summary.syncedAt">
-                · synced {{ new Date(summary.syncedAt).toLocaleString() }}
-              </template>
-            </template>
-            <template v-else>not loaded</template>
-          </p>
-          <p v-if="nextNew !== '—'" class="muted" style="margin: 0">
-            Next new: {{ nextNew }}
-          </p>
-          <p v-if="syncError" style="color: var(--danger); margin: 0">{{ syncError }}</p>
-          <div class="row">
-            <NuxtLink
-              v-if="canSession"
-              to="/session"
-              class="btn btn-primary btn-lg"
-              style="text-decoration: none; display: inline-block"
-            >
-              Start session
-            </NuxtLink>
-            <button
-              type="button"
-              class="btn"
-              :disabled="syncing || !settings.token"
-              @click="doSync"
-            >
-              {{ syncing ? 'Syncing…' : hasCatalog ? 'Re-sync catalog' : 'Sync catalog' }}
-            </button>
-          </div>
-          <p v-if="!canSession && hasCatalog" class="muted" style="margin: 0">
-            Nothing due and no new kanji left in the catalog.
-          </p>
-          <p class="muted" style="margin: 0; font-size: 0.85rem">
-            Sync only <strong>reads</strong> from WaniKani. Catalog and writing progress
-            live in Neon Postgres — nothing is written back to WK.
-          </p>
+        <div class="home-actions">
+          <NuxtLink
+            v-if="canReview"
+            to="/session?mode=review"
+            class="btn btn-primary btn-lg home-btn"
+          >
+            Reviews
+          </NuxtLink>
+          <button v-else type="button" class="btn btn-primary btn-lg home-btn" disabled>
+            Reviews
+          </button>
+
+          <NuxtLink
+            v-if="canNew"
+            to="/session?mode=new"
+            class="btn btn-primary btn-lg home-btn"
+          >
+            New Kanji
+          </NuxtLink>
+          <button v-else type="button" class="btn btn-primary btn-lg home-btn" disabled>
+            New Kanji
+          </button>
         </div>
-      </div>
+
+        <p v-if="!hasCatalog && settings.token" class="muted catalog-hint">
+          No catalog yet —
+          <NuxtLink to="/settings">Settings</NuxtLink> → Save &amp; sync catalog.
+        </p>
+      </template>
     </div>
 
     <AppFooter />
   </div>
 </template>
+
+<style scoped>
+.loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 7rem;
+}
+.spinner {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2.5px solid #e6e2dc;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+.home-btn {
+  text-decoration: none;
+  min-width: 9rem;
+  text-align: center;
+}
+.catalog-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
+}
+</style>

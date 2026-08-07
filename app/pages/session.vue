@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { buildClue, primaryMeanings } from '~/utils/clues'
 import { stageName, type Grade } from '~/utils/srs'
-import type { SessionCard, WritingClue } from '~/utils/types'
-
+import type { CardKind, SessionCard, WritingClue } from '~/utils/types'
 
 useHead({ title: '書き方練習' })
 
+const route = useRoute()
 const { settings, ready: settingsReady } = useSettings()
 const {
   summary,
@@ -18,9 +18,16 @@ const {
 } = useWkCatalog()
 const db = useWritingDb()
 
+/** Session mode from /session?mode=review|new */
+const mode = computed<CardKind>(() => {
+  const m = String(route.query.mode || '')
+  return m === 'new' ? 'new' : 'review'
+})
+
 const queue = ref<SessionCard[]>([])
 const index = ref(0)
-const phase = ref<'prompt' | 'reveal' | 'lesson' | 'done'>('prompt')
+/** lesson only for kind=new; then prompt → reveal for write/grade */
+const phase = ref<'lesson' | 'prompt' | 'reveal' | 'done'>('prompt')
 const ready = ref(false)
 const error = ref('')
 const sessionStats = ref({ good: 0, hard: 0, again: 0, lessons: 0 })
@@ -39,13 +46,22 @@ const meanings = computed(() => (kanji.value ? primaryMeanings(kanji.value) : []
 const assignment = computed(() =>
   current.value ? db.get(current.value.subjectId) : undefined,
 )
+
+/** "Review 3 of 11" or "New 2 of 10" */
 const progressLabel = computed(() => {
-  if (!queue.value.length) return ''
-  return `${index.value + 1} / ${queue.value.length}`
+  if (!queue.value.length || phase.value === 'done') return ''
+  const pos = index.value + 1
+  const total = queue.value.length
+  const label = mode.value === 'review' ? 'Review' : 'New'
+  return `${label} ${pos} of ${total}`
 })
+
+/** Stable across prompt→reveal so drawing is not wiped. */
 const padKey = computed(
-  () => `${current.value?.subjectId ?? ''}-${index.value}-${phase.value}`,
+  () => `${current.value?.subjectId ?? ''}-${index.value}`,
 )
+
+const isWritePhase = computed(() => phase.value === 'prompt' || phase.value === 'reveal')
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr]
@@ -56,15 +72,18 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
-async function buildQueue() {
-  const started = db.startedIds()
-  const due = shuffle(db.reviewsDue())
-  const cards: SessionCard[] = due.map((a) => ({
-    kind: 'review',
-    subjectId: a.subjectId,
-  }))
+async function buildQueue(): Promise<SessionCard[]> {
+  if (mode.value === 'review') {
+    return shuffle(db.reviewsDue()).map((a) => ({
+      kind: 'review' as const,
+      subjectId: a.subjectId,
+    }))
+  }
 
+  // New kanji only
+  const started = db.startedIds()
   const newLimit = settings.value.newPerSession
+  const cards: SessionCard[] = []
   let added = 0
   for (const k of kanjiSorted.value) {
     if (added >= newLimit) break
@@ -75,11 +94,9 @@ async function buildQueue() {
       level: k.data.level,
       lessonPosition: k.data.lesson_position ?? 0,
     })
-    cards.push({ kind: 'lesson', subjectId: k.id })
-    cards.push({ kind: 'practice', subjectId: k.id })
+    cards.push({ kind: 'new', subjectId: k.id })
     added++
   }
-
   return cards
 }
 
@@ -90,7 +107,7 @@ async function showCard() {
     phase.value = 'done'
     return
   }
-  if (c.kind === 'lesson') {
+  if (c.kind === 'new') {
     phase.value = 'lesson'
     await db.startLesson(c.subjectId)
   } else {
@@ -100,14 +117,18 @@ async function showCard() {
 
 async function finishLesson() {
   sessionStats.value.lessons++
-  index.value++
-  await showCard()
+  padStrokeCount.value = 0
+  phase.value = 'prompt'
 }
 
 function reveal() {
   phase.value = 'reveal'
 }
 
+/**
+ * Self-grade. For new items, first grade enrolls them in SRS
+ * (available_at set from stage interval) so they appear in Reviews when due.
+ */
 async function grade(g: Grade) {
   if (!current.value) return
   await db.grade(current.value.subjectId, g)
@@ -153,6 +174,13 @@ async function init() {
   ready.value = true
 }
 
+watch(
+  () => route.query.mode,
+  () => {
+    init()
+  },
+)
+
 onMounted(() => {
   init()
 })
@@ -161,7 +189,7 @@ onMounted(() => {
 <template>
   <div class="page">
     <nav class="nav">
-      <NuxtLink to="/" class="brand">書き方練習</NuxtLink>
+      <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
       <span class="muted">{{ progressLabel }}</span>
       <NuxtLink to="/">Exit</NuxtLink>
     </nav>
@@ -174,23 +202,43 @@ onMounted(() => {
 
     <template v-else-if="ready && phase === 'done'">
       <div class="card stack tight" style="text-align: center">
-        <h1>Session complete</h1>
+        <h1>
+          {{ mode === 'review' ? 'Reviews complete' : 'New kanji complete' }}
+        </h1>
         <p class="muted">
-          Good {{ sessionStats.good }} · Hard {{ sessionStats.hard }} · Again
-          {{ sessionStats.again }} · Lessons {{ sessionStats.lessons }}
+          Good {{ sessionStats.good }} · Meh {{ sessionStats.hard }} · Repeat
+          {{ sessionStats.again }}
+          <template v-if="mode === 'new'"> · Lessons {{ sessionStats.lessons }}</template>
+        </p>
+        <p v-if="mode === 'new'" class="muted done-note">
+          Graded items are in your review queue and will show under
+          <strong>Reviews</strong> when their SRS timer is due.
         </p>
         <div class="row" style="justify-content: center">
           <NuxtLink to="/" class="btn btn-primary">Home</NuxtLink>
-          <button type="button" class="btn" @click="init">Another session</button>
+          <NuxtLink
+            v-if="mode === 'new'"
+            to="/session?mode=review"
+            class="btn"
+            style="text-decoration: none"
+          >
+            Do reviews
+          </NuxtLink>
+          <NuxtLink
+            v-else
+            to="/session?mode=new"
+            class="btn"
+            style="text-decoration: none"
+          >
+            Learn new
+          </NuxtLink>
         </div>
       </div>
     </template>
 
     <template v-else-if="ready && current && kanji && clue">
       <div v-if="phase === 'lesson'" class="card stack tight">
-        <p class="meta">
-          Lesson · L{{ kanji.data.level }}
-        </p>
+        <p class="meta">Lesson · L{{ kanji.data.level }}</p>
         <div class="glyph">{{ characters }}</div>
         <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
         <PromptCard :clue="clue" />
@@ -205,7 +253,7 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-else-if="phase === 'prompt'" class="card stack tight">
+      <div v-else-if="isWritePhase" class="card stack tight">
         <p class="meta">
           {{ current.kind === 'review' ? 'Review' : 'Practice' }}
           <template v-if="assignment && assignment.srsStage >= 1">
@@ -213,41 +261,44 @@ onMounted(() => {
           </template>
           · L{{ kanji.data.level }}
         </p>
-        <PromptCard :clue="clue" />
+
+        <PromptCard v-if="phase === 'prompt'" :clue="clue" />
+
         <DrawingPad
           :reset-key="padKey"
           :size="260"
+          :readonly="phase === 'reveal'"
           @strokes="padStrokeCount = $event.length"
         />
-        <button
-          type="button"
-          class="btn btn-primary btn-lg"
-          style="align-self: center"
-          @click="reveal"
-        >
-          Reveal
-        </button>
-      </div>
 
-      <div v-else-if="phase === 'reveal'" class="card stack tight">
-        <div class="glyph">{{ characters }}</div>
-        <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
-        <p v-if="padStrokeCount" class="muted pad-note">
-          Your drawing: {{ padStrokeCount }} stroke{{ padStrokeCount === 1 ? '' : 's' }}
-        </p>
-        <StrokeOrderDiagram :character="characters" />
-        <p class="grade-prompt">How did your writing look?</p>
-        <div class="row grade-row">
-          <button type="button" class="btn btn-again btn-lg" @click="grade('again')">
-            Again
+        <template v-if="phase === 'prompt'">
+          <button
+            type="button"
+            class="btn btn-primary btn-lg"
+            style="align-self: center"
+            @click="reveal"
+          >
+            Reveal
           </button>
-          <button type="button" class="btn btn-hard btn-lg" @click="grade('hard')">
-            Hard
-          </button>
-          <button type="button" class="btn btn-good btn-lg" @click="grade('good')">
-            Good
-          </button>
-        </div>
+        </template>
+
+        <template v-else>
+          <div class="compare">
+            <StrokeOrderDiagram :character="characters" />
+          </div>
+          <p class="grade-prompt">How did your writing look?</p>
+          <div class="row grade-row">
+            <button type="button" class="btn btn-good btn-lg" @click="grade('good')">
+              Good
+            </button>
+            <button type="button" class="btn btn-hard btn-lg" @click="grade('hard')">
+              Meh
+            </button>
+            <button type="button" class="btn btn-again btn-lg" @click="grade('again')">
+              Repeat
+            </button>
+          </div>
+        </template>
       </div>
     </template>
 
@@ -277,10 +328,12 @@ onMounted(() => {
   margin: 0;
   font-size: 0.95rem;
 }
-.pad-note {
-  text-align: center;
-  margin: 0;
-  font-size: 0.85rem;
+.compare {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--border, #e6e2dc);
 }
 .grade-prompt {
   text-align: center;
@@ -291,5 +344,11 @@ onMounted(() => {
 .grade-row {
   justify-content: center;
   margin-top: 0.15rem;
+}
+.done-note {
+  margin: 0;
+  font-size: 0.9rem;
+  max-width: 22rem;
+  margin-inline: auto;
 }
 </style>

@@ -89,33 +89,24 @@ export function useWritingDb() {
     )
   }
 
-  function exportJson(): string {
-    return JSON.stringify(
-      {
-        version: 2,
-        exportedAt: new Date().toISOString(),
-        assignments: assignments.value,
-      },
-      null,
-      2,
-    )
-  }
-
-  async function importJson(raw: string) {
-    const data = JSON.parse(raw)
-    if (!data.assignments || typeof data.assignments !== 'object') {
-      throw new Error('Invalid backup file')
-    }
-    await $fetch('/api/assignments/import', {
+  /**
+   * Clear writing progress only (catalog unchanged).
+   * targetLevel 0 = all progress; N = drop items at level >= N.
+   */
+  async function resetProgress(targetLevel = 0) {
+    await $fetch('/api/assignments/reset', {
       method: 'POST',
-      body: { assignments: data.assignments },
+      body: { targetLevel },
     })
-    await hydrate()
-  }
-
-  async function resetAll() {
-    await $fetch('/api/assignments/reset', { method: 'POST' })
-    assignments.value = {}
+    if (targetLevel <= 0) {
+      assignments.value = {}
+    } else {
+      const next: Record<string, WritingAssignment> = {}
+      for (const a of list()) {
+        if (a.level < targetLevel) next[String(a.subjectId)] = a
+      }
+      assignments.value = next
+    }
   }
 
   return {
@@ -129,8 +120,8 @@ export function useWritingDb() {
     grade,
     reviewsDue,
     startedIds,
-    exportJson,
-    importJson,
-    resetAll,
+    resetProgress,
   }
 }
+
+

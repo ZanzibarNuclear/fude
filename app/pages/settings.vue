@@ -8,7 +8,11 @@ const db = useWritingDb()
 const tokenInput = ref('')
 const newPer = ref(10)
 const message = ref('')
-const importText = ref('')
+const showResetModal = ref(false)
+const resetting = ref(false)
+
+/** Reserved for a future level picker; UI always uses 0 for now. */
+const resetTargetLevel = ref(0)
 
 watch(
   settingsReady,
@@ -47,37 +51,41 @@ async function syncNow() {
   }
 }
 
-function downloadBackup() {
-  const blob = new Blob([db.exportJson()], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `wk-write-progress-${new Date().toISOString().slice(0, 10)}.json`
-  a.click()
-  URL.revokeObjectURL(url)
+function openResetModal() {
+  resetTargetLevel.value = 0
+  showResetModal.value = true
 }
 
-async function doImport() {
+function closeResetModal() {
+  if (resetting.value) return
+  showResetModal.value = false
+}
+
+async function confirmReset() {
+  resetting.value = true
   try {
-    await db.importJson(importText.value)
-    message.value = 'Progress imported.'
-    importText.value = ''
+    await db.resetProgress(resetTargetLevel.value)
+    showResetModal.value = false
+    message.value =
+      resetTargetLevel.value <= 0
+        ? 'Progress cleared. Catalog kept — you can start from the beginning.'
+        : `Progress from level ${resetTargetLevel.value} upward cleared. Catalog kept.`
   } catch (e) {
-    message.value = e instanceof Error ? e.message : 'Import failed'
+    message.value = e instanceof Error ? e.message : 'Reset failed'
+  } finally {
+    resetting.value = false
   }
 }
 
-async function resetProgress() {
-  if (!confirm('Delete all local writing progress on this device?')) return
-  await db.resetAll()
-  message.value = 'Progress cleared.'
+function onBackdrop(e: MouseEvent) {
+  if (e.target === e.currentTarget) closeResetModal()
 }
 </script>
 
 <template>
   <div class="page">
     <nav class="nav">
-      <NuxtLink to="/" class="brand">書き方練習</NuxtLink>
+      <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
       <NuxtLink to="/">Home</NuxtLink>
       <NuxtLink to="/settings">Settings</NuxtLink>
     </nav>
@@ -124,36 +132,90 @@ async function resetProgress() {
       </div>
 
       <div class="card stack">
-        <h2>Progress backup</h2>
-        <p class="muted" style="margin: 0">
-          Writing SRS lives in Neon. Export is still useful as a backup.
+        <h2>Progress</h2>
+        <p class="muted" style="margin: 0; font-size: 0.9rem">
+          Clear your writing SRS history. The kanji/vocab catalog is not deleted.
         </p>
-        <div class="row">
-          <button type="button" class="btn" @click="downloadBackup">Export JSON</button>
-          <button type="button" class="btn btn-again" @click="resetProgress">
-            Reset progress
-          </button>
-        </div>
-        <label class="field">
-          Import JSON
-          <textarea
-            v-model="importText"
-            rows="4"
-            style="
-              font: inherit;
-              padding: 0.5rem;
-              border-radius: 10px;
-              border: 1px solid var(--border);
-            "
-            placeholder="Paste backup JSON"
-          />
-        </label>
-        <button type="button" class="btn" :disabled="!importText.trim()" @click="doImport">
-          Import
+        <button type="button" class="btn btn-again" @click="openResetModal">
+          Start Over
         </button>
       </div>
     </div>
 
     <AppFooter />
+
+    <!-- Confirm reset -->
+    <div
+      v-if="showResetModal"
+      class="modal-backdrop"
+      role="presentation"
+      @click="onBackdrop"
+    >
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reset-title"
+        @click.stop
+      >
+        <h2 id="reset-title">Are you sure?</h2>
+        <p class="muted">
+          This will erase all writing progress and start you over from the beginning.
+          Your catalog (kanji &amp; vocab data) stays in place — no re-sync needed.
+        </p>
+        <div class="row modal-actions">
+          <button
+            type="button"
+            class="btn"
+            :disabled="resetting"
+            @click="closeResetModal"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-again"
+            :disabled="resetting"
+            @click="confirmReset"
+          >
+            {{ resetting ? 'Clearing…' : 'Yes, start over' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 45%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 100;
+}
+.modal {
+  background: var(--card, #fff);
+  border-radius: 14px;
+  border: 1px solid var(--border, #e6e2dc);
+  padding: 1.25rem 1.35rem;
+  max-width: 22rem;
+  width: 100%;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 18%);
+}
+.modal h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+.modal p {
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.modal-actions {
+  justify-content: flex-end;
+}
+</style>
