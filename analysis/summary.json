@@ -1,0 +1,195 @@
+{
+  "username": "toko-toko-yukkuri",
+  "current_level": 23,
+  "recommendation": 22,
+  "rec_by_score": 22,
+  "conservative": 22,
+  "first_bad_streak_start": null,
+  "kanji_weak_from": 23,
+  "level_scores": [
+    {
+      "level": 1,
+      "score": 69.76,
+      "mean_acc": 99.4,
+      "pct_apprentice": 0.0,
+      "pct_guru_plus": 100.0,
+      "started": 80
+    },
+    {
+      "level": 2,
+      "score": 69.7578231292517,
+      "mean_acc": 99.39455782312925,
+      "pct_apprentice": 0.0,
+      "pct_guru_plus": 100.0,
+      "started": 147
+    },
+    {
+      "level": 3,
+      "score": 69.26153846153846,
+      "mean_acc": 99.5,
+      "pct_apprentice": 0.7692307692307693,
+      "pct_guru_plus": 99.23076923076923,
+      "started": 130
+    },
+    {
+      "level": 4,
+      "score": 69.01570680628274,
+      "mean_acc": 99.3717277486911,
+      "pct_apprentice": 1.0471204188481675,
+      "pct_guru_plus": 98.95287958115183,
+      "started": 191
+    },
+    {
+      "level": 5,
+      "score": 67.82723004694836,
+      "mean_acc": 99.26291079812206,
+      "pct_apprentice": 2.347417840375587,
+      "pct_guru_plus": 97.65258215962442,
+      "started": 213
+    },
+    {
+      "level": 6,
+      "score": 69.23497267759564,
+      "mean_acc": 99.04371584699453,
+      "pct_apprentice": 0.546448087431694,
+      "pct_guru_plus": 99.4535519125683,
+      "started": 183
+    },
+    {
+      "level": 7,
+      "score": 68.19005524861879,
+      "mean_acc": 98.37569060773481,
+      "pct_apprentice": 1.6574585635359116,
+      "pct_guru_plus": 98.34254143646409,
+      "started": 181
+    },
+    {
+      "level": 8,
+      "score": 69.54475138121546,
+      "mean_acc": 98.86187845303867,
+      "pct_apprentice": 0.0,
+      "pct_guru_plus": 100.0,
+      "started": 181
+    },
+    {
+      "level": 9,
+      "score": 66.24541062801933,
+      "mean_acc": 98.22222222222223,
+      "pct_apprentice": 4.3478260869565215,
+      "pct_guru_plus": 95.65217391304348,
+      "started": 207
+    },
+    {
+      "level": 10,
+      "score": 66.98076923076923,
+      "mean_acc": 97.5,
+      "pct_apprentice": 2.8846153846153846,
+      "pct_guru_plus": 97.11538461538461,
+      "started": 208
+    },
+    {
+      "level": 11,
+      "score": 66.80824742268042,
+      "mean_acc": 97.17525773195877,
+      "pct_apprentice": 2.577319587628866,
+      "pct_guru_plus": 97.42268041237114,
+      "started": 194
+    },
+    {
+      "level": 12,
+      "score": 68.34572864321609,
+      "mean_acc": 97.62311557788945,
+      "pct_apprentice": 1.0050251256281406,
+      "pct_guru_plus": 98.99497487437186,
+      "started": 199
+    },
+    {
+      "level": 13,
+      "score": 68.4367816091954,
+      "mean_acc": 98.10344827586206,
+      "pct_apprentice": 1.1494252873563218,
+      "pct_guru_plus": 98.85057471264368,
+      "started": 174
+    },
+    {
+      "level": 14,
+      "score": 69.1835294117647,
+      "mean_acc": 98.98823529411764,
+      "pct_apprentice": 0.5882352941176471,
+      "pct_guru_plus": 99.41176470588235,
+      "started": 170
+    },
+    {
+      "level": 15,
+      "score": 67.50628571428571,
+      "mean_acc": 98.48,
+      "pct_apprentice": 2.2857142857142856,
+      "pct_guru_plus": 97.71428571428571,
+      "started": 175
+    },
+    {
+      "level": 16,
+      "score": 67.78245614035087,
+      "mean_acc": 98.25730994152046,
+      "pct_apprentice": 1.7543859649122806,
+      "pct_guru_plus": 98.24561403508773,
+      "started": 171
+    },
+    {
+      "level": 17,
+      "score": 68.67305389221556,
+      "mean_acc": 98.77844311377245,
+      "pct_apprentice": 1.1976047904191616,
+      "pct_guru_plus": 98.80239520958084,
+      "started": 167
+    },
+    {
+      "level": 18,
+      "score": 69.46503067484663,
+      "mean_acc": 98.66257668711657,
+      "pct_apprentice": 0.0,
+      "pct_guru_plus": 100.0,
+      "started": 163
+    },
+    {
+      "level": 19,
+      "score": 67.15897435897436,
+      "mean_acc": 98.50641025641026,
+      "pct_apprentice": 3.2051282051282053,
+      "pct_guru_plus": 96.7948717948718,
+      "started": 156
+    },
+    {
+      "level": 20,
+      "score": 68.91282051282052,
+      "mean_acc": 98.40384615384616,
+      "pct_apprentice": 0.6410256410256411,
+      "pct_guru_plus": 99.35897435897436,
+      "started": 156
+    },
+    {
+      "level": 21,
+      "score": 65.31232876712329,
+      "mean_acc": 95.98630136986301,
+      "pct_apprentice": 3.4246575342465753,
+      "pct_guru_plus": 96.57534246575342,
+      "started": 146
+    },
+    {
+      "level": 22,
+      "score": 66.32685714285714,
+      "mean_acc": 96.81714285714285,
+      "pct_apprentice": 3.4285714285714284,
+      "pct_guru_plus": 96.57142857142857,
+      "started": 175
+    },
+    {
+      "level": 23,
+      "score": 15.0,
+      "mean_acc": 100.0,
+      "pct_apprentice": 100.0,
+      "pct_guru_plus": 0.0,
+      "started": 10
+    }
+  ]
+}
