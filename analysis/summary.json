@@ -1,7 +1,8 @@
 {
   "username": "toko-toko-yukkuri",
   "current_level": 23,
-  "recommendation": 22,
+  "recommendation": 23,
+  "recommendation_note": "Do not reset further; stay at 23. Optional soft trim to 20/18 only for psychological clean slate.",
   "rec_by_score": 22,
   "conservative": 22,
   "first_bad_streak_start": null,
