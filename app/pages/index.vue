@@ -28,11 +28,28 @@ const started = computed(() => db.startedIds())
 const remainingNew = computed(() =>
   kanjiSorted.value.filter((k) => !started.value.has(k.id)).length,
 )
-const newThisSession = computed(() =>
-  Math.min(settings.value.newPerSession, remainingNew.value),
-)
+/** First graded practice today (startedAt set on first grade). */
+const completedToday = computed(() => {
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+  return db.list().filter((a) => {
+    if (!a.startedAt) return false
+    if ((a.correctCount ?? 0) + (a.incorrectCount ?? 0) <= 0) return false
+    const t = new Date(a.startedAt).getTime()
+    return t >= start.getTime() && t < end.getTime()
+  }).length
+})
 const inProgress = computed(() =>
-  db.list().filter((a) => a.startedAt && a.srsStage > 0 && a.srsStage < 9).length,
+  db
+    .list()
+    .filter(
+      (a) =>
+        (a.correctCount ?? 0) + (a.incorrectCount ?? 0) > 0 &&
+        a.srsStage > 0 &&
+        a.srsStage < 9,
+    ).length,
 )
 const burned = computed(() => db.list().filter((a) => a.srsStage >= 9).length)
 
@@ -118,8 +135,8 @@ watch(
             <div class="l">Reviews due</div>
           </div>
           <div class="stat">
-            <div class="n">{{ newThisSession }}</div>
-            <div class="l">New available</div>
+            <div class="n">{{ completedToday }}</div>
+            <div class="l">Completed today</div>
           </div>
           <div class="stat">
             <div class="n">{{ inProgress }}</div>

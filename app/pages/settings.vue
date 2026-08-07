@@ -6,7 +6,6 @@ const { summary, syncing, syncError, sync } = useWkCatalog()
 const db = useWritingDb()
 
 const tokenInput = ref('')
-const newPer = ref(10)
 const message = ref('')
 const showResetModal = ref(false)
 const resetting = ref(false)
@@ -19,7 +18,6 @@ watch(
   (ok) => {
     if (ok) {
       tokenInput.value = settings.value.token
-      newPer.value = settings.value.newPerSession
     }
   },
   { immediate: true },
@@ -35,7 +33,6 @@ watch(
 async function save() {
   await update({
     token: tokenInput.value.trim(),
-    newPerSession: Math.max(1, Math.min(50, Number(newPer.value) || 10)),
   })
   message.value = 'Saved.'
 }
@@ -109,11 +106,6 @@ function onBackdrop(e: MouseEvent) {
           your settings. Sync is <strong>read-only</strong> against WaniKani (GET subjects
           only).
         </p>
-
-        <label class="field">
-          New kanji per session
-          <input v-model.number="newPer" type="number" min="1" max="50" />
-        </label>
 
         <div class="row">
           <button type="button" class="btn btn-primary" @click="save">Save</button>

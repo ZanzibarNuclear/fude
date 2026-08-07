@@ -73,20 +73,26 @@ export function useWritingDb() {
     setLocal(row)
   }
 
+  /**
+   * Enrolled in writing SRS only after at least one graded practice.
+   * Opening a lesson without finishing does not count.
+   */
+  function isInSrs(a: WritingAssignment): boolean {
+    return (a.correctCount ?? 0) + (a.incorrectCount ?? 0) > 0
+  }
+
   function reviewsDue(now = new Date()): WritingAssignment[] {
     return list().filter((a) => {
-      if (!a.startedAt || a.srsStage >= 9 || a.srsStage < 1) return false
+      if (!isInSrs(a)) return false
+      if (a.srsStage >= 9 || a.srsStage < 1) return false
       if (!a.availableAt) return false
       return new Date(a.availableAt).getTime() <= now.getTime()
     })
   }
 
+  /** Subject ids that have completed at least one practice (no longer "new"). */
   function startedIds(): Set<number> {
-    return new Set(
-      list()
-        .filter((a) => a.startedAt)
-        .map((a) => a.subjectId),
-    )
+    return new Set(list().filter(isInSrs).map((a) => a.subjectId))
   }
 
   /**

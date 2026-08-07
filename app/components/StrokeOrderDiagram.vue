@@ -10,12 +10,15 @@ const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const errorMsg = ref('')
 const strokeCount = ref(0)
 const visibleThrough = ref(0)
+/** False until Play / Step / All — full kanji as ghosts only; no solid strokes yet. */
+const started = ref(false)
 let paths: SVGPathElement[] = []
 
 async function load() {
   status.value = 'loading'
   errorMsg.value = ''
   paths = []
+  started.value = false
   if (svgHost.value) svgHost.value.innerHTML = ''
 
   const url = kanjiVgPath(props.character)
@@ -78,7 +81,8 @@ async function load() {
 
     svgHost.value?.appendChild(svg)
     strokeCount.value = paths.length
-    visibleThrough.value = paths.length
+    // Start empty — user hits Play (or Step / All) to reveal order
+    visibleThrough.value = 0
     applyVisibility()
     status.value = 'ready'
   } catch (e) {
@@ -89,39 +93,71 @@ async function load() {
 
 function applyVisibility() {
   paths.forEach((p, i) => {
+    if (!started.value) {
+      // Whole character as ghost until Play / Step / All
+      p.style.opacity = '0.12'
+      p.setAttribute('stroke', '#1a1a1a')
+      return
+    }
     const on = i < visibleThrough.value
+    // Full stroke vs ghost of remaining strokes
     p.style.opacity = on ? '1' : '0.12'
     p.setAttribute('stroke', i === visibleThrough.value - 1 ? '#c0392b' : '#1a1a1a')
   })
 }
 
 function showAll() {
+  stopAnim()
+  started.value = true
   visibleThrough.value = strokeCount.value
   applyVisibility()
 }
 
 function step() {
+  stopAnim()
+  started.value = true
   if (visibleThrough.value < strokeCount.value) {
     visibleThrough.value++
   } else {
+    // Loop: empty again but still in "started" so ghosts show, then first stroke
     visibleThrough.value = 1
   }
   applyVisibility()
 }
 
+let animTimer: ReturnType<typeof setTimeout> | null = null
+
+function stopAnim() {
+  if (animTimer != null) {
+    clearTimeout(animTimer)
+    animTimer = null
+  }
+}
+
 function animate() {
+  stopAnim()
+  started.value = true
   visibleThrough.value = 0
   applyVisibility()
   let i = 0
   const tick = () => {
-    if (i >= strokeCount.value) return
+    if (i >= strokeCount.value) {
+      animTimer = null
+      return
+    }
     i++
     visibleThrough.value = i
     applyVisibility()
-    if (i < strokeCount.value) setTimeout(tick, 350)
+    if (i < strokeCount.value) {
+      animTimer = setTimeout(tick, 350)
+    } else {
+      animTimer = null
+    }
   }
-  setTimeout(tick, 200)
+  animTimer = setTimeout(tick, 200)
 }
+
+onBeforeUnmount(() => stopAnim())
 
 watch(
   () => props.character,
@@ -143,7 +179,7 @@ watch(
       <button type="button" class="btn btn-ghost" @click="animate">Play</button>
       <button type="button" class="btn btn-ghost" @click="step">Step</button>
       <button type="button" class="btn btn-ghost" @click="showAll">All</button>
-      <span class="muted">{{ visibleThrough }}/{{ strokeCount }} strokes</span>
+      <span v-if="started" class="muted">{{ visibleThrough }}/{{ strokeCount }} strokes</span>
     </div>
   </div>
 </template>

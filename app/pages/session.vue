@@ -47,15 +47,6 @@ const assignment = computed(() =>
   current.value ? db.get(current.value.subjectId) : undefined,
 )
 
-/** "Review 3 of 11" or "New 2 of 10" */
-const progressLabel = computed(() => {
-  if (!queue.value.length || phase.value === 'done') return ''
-  const pos = index.value + 1
-  const total = queue.value.length
-  const label = mode.value === 'review' ? 'Review' : 'New'
-  return `${label} ${pos} of ${total}`
-})
-
 /** Stable across prompt→reveal so drawing is not wiped. */
 const padKey = computed(
   () => `${current.value?.subjectId ?? ''}-${index.value}`,
@@ -80,24 +71,11 @@ async function buildQueue(): Promise<SessionCard[]> {
     }))
   }
 
-  // New kanji only
+  // New kanji only — full remaining queue; exit whenever you want.
   const started = db.startedIds()
-  const newLimit = settings.value.newPerSession
-  const cards: SessionCard[] = []
-  let added = 0
-  for (const k of kanjiSorted.value) {
-    if (added >= newLimit) break
-    if (started.has(k.id)) continue
-    if (!k.data.characters) continue
-    await db.ensure(k.id, {
-      characters: k.data.characters,
-      level: k.data.level,
-      lessonPosition: k.data.lesson_position ?? 0,
-    })
-    cards.push({ kind: 'new', subjectId: k.id })
-    added++
-  }
-  return cards
+  return kanjiSorted.value
+    .filter((k) => !started.has(k.id) && k.data.characters)
+    .map((k) => ({ kind: 'new' as const, subjectId: k.id }))
 }
 
 async function showCard() {
@@ -107,9 +85,18 @@ async function showCard() {
     phase.value = 'done'
     return
   }
+  // Do not enroll in SRS until the first graded practice (see grade()).
+  // Exiting mid-lesson leaves the item as "new", not "in progress".
   if (c.kind === 'new') {
+    const k = getKanji(c.subjectId)
+    if (k?.data.characters) {
+      await db.ensure(c.subjectId, {
+        characters: k.data.characters,
+        level: k.data.level,
+        lessonPosition: k.data.lesson_position ?? 0,
+      })
+    }
     phase.value = 'lesson'
-    await db.startLesson(c.subjectId)
   } else {
     phase.value = 'prompt'
   }
@@ -126,8 +113,8 @@ function reveal() {
 }
 
 /**
- * Self-grade. For new items, first grade enrolls them in SRS
- * (available_at set from stage interval) so they appear in Reviews when due.
+ * Self-grade. First grade after a lesson enrolls at Apprentice 1 and is due
+ * immediately (reinforce in Reviews right away). Later grades use normal SRS.
  */
 async function grade(g: Grade) {
   if (!current.value) return
@@ -190,8 +177,7 @@ onMounted(() => {
   <div class="page">
     <nav class="nav">
       <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
-      <span class="muted">{{ progressLabel }}</span>
-      <NuxtLink to="/">Exit</NuxtLink>
+      <NuxtLink to="/" class="nav-exit">Exit</NuxtLink>
     </nav>
 
     <div v-if="syncing && !ready" class="card">Syncing catalog into Neon…</div>
@@ -211,8 +197,8 @@ onMounted(() => {
           <template v-if="mode === 'new'"> · Lessons {{ sessionStats.lessons }}</template>
         </p>
         <p v-if="mode === 'new'" class="muted done-note">
-          Graded items are in your review queue and will show under
-          <strong>Reviews</strong> when their SRS timer is due.
+          Just-learned items are due for review now — open
+          <strong>Reviews</strong> to reinforce them (plus anything else due).
         </p>
         <div class="row" style="justify-content: center">
           <NuxtLink to="/" class="btn btn-primary">Home</NuxtLink>
@@ -238,19 +224,16 @@ onMounted(() => {
 
     <template v-else-if="ready && current && kanji && clue">
       <div v-if="phase === 'lesson'" class="card stack tight">
-        <p class="meta">Lesson · L{{ kanji.data.level }}</p>
         <div class="glyph">{{ characters }}</div>
         <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
         <PromptCard :clue="clue" />
         <StrokeOrderDiagram :character="characters" />
-        <button
-          type="button"
-          class="btn btn-primary btn-lg"
-          style="align-self: center"
-          @click="finishLesson"
-        >
-          Got it — practice next
-        </button>
+        <div class="row lesson-actions">
+          <button type="button" class="btn btn-primary btn-lg" @click="finishLesson">
+            Practice
+          </button>
+          <NuxtLink to="/" class="btn btn-again btn-lg lesson-end">End</NuxtLink>
+        </div>
       </div>
 
       <div v-else-if="isWritePhase" class="card stack tight">
@@ -344,6 +327,19 @@ onMounted(() => {
 .grade-row {
   justify-content: center;
   margin-top: 0.15rem;
+}
+.lesson-actions {
+  justify-content: center;
+  margin-top: 0.25rem;
+}
+.lesson-end {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.nav-exit {
+  margin-left: auto;
 }
 .done-note {
   margin: 0;
