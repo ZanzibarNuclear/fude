@@ -1,6 +1,66 @@
-# Plan 2: WaniKani Writing Practice App
+# Plan 2: Kanji Writing Practice App
 
-Personal Nuxt app for learning **how to write** kanji, using WaniKani’s level order and SRS pacing, with stroke data from **KanjiVG**. Writing progress is **local** and does not mutate your WaniKani account.
+Personal Nuxt app for learning **how to write** kanji by hand (pencil + practice paper). Content and level order come from WaniKani; stroke diagrams from **KanjiVG**. Writing progress is **local** and never mutates your WaniKani account.
+
+---
+
+## Product vision (locked)
+
+You sit with **practice paper and a pencil**. The app is a coach and answer key — not a drawing surface.
+
+### Core card flow
+
+```
+┌─────────────────────────────────────────┐
+│  Prompt (kanji hidden)                  │
+│                                         │
+│  English:  water                        │
+│  Reading:  すい                         │
+│                                         │
+│  [ Write it on paper ]                  │
+│  [ Reveal ]                             │
+└─────────────────────────────────────────┘
+                 │
+                 ▼
+┌─────────────────────────────────────────┐
+│  Reveal                                 │
+│                                         │
+│  水   (+ large character)               │
+│  Stroke order animation (KanjiVG)       │
+│                                         │
+│  How did you do?                        │
+│  [ Again ]  [ Hard ]  [ Good ]          │
+└─────────────────────────────────────────┘
+```
+
+| Step | Behavior |
+|---|---|
+| **Prompt** | Show **primary English meaning** + **hiragana reading** (onyomi/kunyomi — see prompt rules below). Kanji glyph is hidden. |
+| **Write** | You write on paper offline. No canvas, no stylus capture, no stroke recognition. |
+| **Reveal** | Show the kanji character + animated/steppable **stroke order**. |
+| **Self-grade** | Again / Hard / Good → updates local SRS. |
+
+This matches how you’d use a workbook: clue → write → flip for answer → honest mark.
+
+### Session model
+
+Each study session is one sitting:
+
+1. **Reviews due** first (anything with `available_at <= now`), in shuffled order.
+2. Then up to **10 new kanji** (configurable; default 10) from the next items in the writing curriculum.
+3. New items get a short **lesson beat** before they enter the review stream for that session (or immediately after lesson → first “review” is the same session’s practice card — see below).
+
+Home screen shows roughly:
+
+> **Reviews due: 17 · New available: 10 (batch) · Writing level: 4 · In queue: …**
+
+Optional session summary at the end: correct / hard / again counts.
+
+### Why this shape
+
+- You already recognize a lot from WK/reading, but **writing recall is separate** and patchy.
+- Batches of 10 keep sessions finite; SRS accumulates so reviews grow naturally without redoing everything.
+- Paper practice is the real skill; the app only schedules and reveals.
 
 ---
 
@@ -8,29 +68,99 @@ Personal Nuxt app for learning **how to write** kanji, using WaniKani’s level 
 
 | Goal | Detail |
 |---|---|
-| Content | Same kanji (and optional radicals) as WaniKani, ordered by WK level |
-| Practice mode | Write characters (self-grade MVP → stroke quiz later) |
-| Scheduling | WK-like SRS intervals, stored locally |
-| Stroke order | KanjiVG paths + step animation (+ attribution) |
+| Prompt | English + hiragana → recall kanji to write by hand |
+| Interaction | Paper + pencil only; app reveals answer + stroke order |
+| Grading | Self-grade (Again / Hard / Good) |
+| New items | **10 new kanji per session** (default, configurable) |
+| Reviews | Standard spaced repetition (WK-like intervals), local |
+| Content | WK kanji in level order (1 → …) |
+| Stroke order | KanjiVG (+ required attribution) |
 | Deploy | Local first, then Vercel |
 
-Non-goals for v1: competing with WK meaning/reading reviews, social features, multi-user auth, POSTing reviews to the WK API.
+### Non-goals (v1)
+
+- On-screen drawing / handwriting recognition / stroke matching quizzes
+- Replacing WaniKani meaning/reading reviews
+- POSTing anything to the WK reviews API
+- Multi-user auth / social features
 
 ---
 
-## Why Nuxt + Vue works
+## Prompt rules (meanings & readings)
 
-Yes — Vue/Nuxt can use the same ecosystem pieces as a React app:
+WK kanji subjects include multiple meanings and readings. For writing cards:
 
-| Need | Vue/Nuxt approach |
+| Field | Source | Display |
+|---|---|---|
+| English | Primary meaning (`meanings` where `primary: true`) | One main gloss; optional smaller list of accepted alternatives after reveal |
+| Reading | Prefer **kunyomi** if present, else **onyomi** (or show both as hiragana/katakana as WK provides) | Hiragana for kun; katakana for on is OK if that’s how WK stores them — normalize display so you can read it quickly |
+| Ambiguity | Some meanings map to several kanji | Accept that self-grade is contextual; optional later: show “level N WK kanji” as a hint after N seconds |
+
+**Lesson (first introduction)** differs slightly from review:
+
+| Mode | Prompt | Reveal includes |
+|---|---|---|
+| **Lesson** | May show meaning + reading **with** kanji visible first, then stroke order study | Full stroke animation; “Got it — add to reviews” |
+| **Review** | Meaning + reading only (kanji hidden) until Reveal | Kanji + stroke order + grade buttons |
+
+Recommended lesson micro-flow for each of the 10 new items:
+
+1. Show meaning, reading, kanji, stroke order (study).
+2. Optional: hide kanji once and do one immediate practice card (write on paper → reveal → grade). That first grade starts SRS at stage 1 (or stage 1 after “Good” only).
+
+---
+
+## Session algorithm
+
+```
+on Start Session:
+  reviews = assignments where started and available_at <= now
+  shuffle(reviews)
+
+  newBatch = next up to NEW_PER_SESSION (10) kanji not yet started,
+             in curriculum order (WK level, then lesson_position)
+
+  queue = []
+  // Option A (recommended): reviews first, then lessons+practice
+  queue += reviews as review cards
+  for item in newBatch:
+    queue += lesson card
+    queue += immediate practice card  // optional but good for writing
+  run queue sequentially
+```
+
+**Curriculum order:** WK `level` ascending, then `lesson_position` (same as WK lesson order within a level). Independent of whether you’ve burned the item on WK — writing track is separate.
+
+**Catch-up / “I might already know this”:**  
+Because writing memory is uncertain, default is **free progression from level 1**, not “only WK-unlocked items.” You can skip a level or mark “already know (burn/skip to Guru)” later as a power user feature — not required for MVP.
+
+---
+
+## SRS (local, WK-like)
+
+Mirror WaniKani’s default spaced repetition system (fetch `GET /spaced_repetition_systems` or hardcode the published intervals as fallback).
+
+| Grade | Effect (v1) |
 |---|---|
-| SVG stroke animation | Plain SVG + Vue components, or Snap.svg / custom path drawing |
-| Canvas handwriting | HTML canvas in a Vue component (same browser APIs) |
-| Local DB | IndexedDB via `idb` / Dexie (client), or SQLite later if needed |
-| WK API | Nitro server routes as a thin proxy (keeps token off the client if desired) |
-| Vercel | First-class: `nuxt build` → Nitro vercel preset |
+| **Good** | Stage + 1; schedule next interval for new stage |
+| **Hard** | Stay at stage (or half-interval); still schedule soon |
+| **Again** | Stage down by 1–2 (simple WK-ish penalty); short interval |
 
-KanjiVG is data + SVG, not React-specific. Libraries like **hanzi-writer** are canvas/SVG-oriented and can be wrapped in Vue; for full control we can parse KanjiVG ourselves.
+- Stage 0 = not yet lessoned  
+- After lesson (+ optional first practice) → stage 1+  
+- Burn (stage 9) optional; fine to include so old writing items leave the queue  
+
+Writing SRS does **not** affect WK. Export/import progress JSON for backup (especially once on Vercel + multiple devices — storage is per-browser).
+
+---
+
+## Screens
+
+1. **Home** — reviews due, new remaining today / batch size, start session, progress by level.
+2. **Session** — single-purpose card UI (prompt → reveal → grade); large type; works on phone propped next to paper.
+3. **Lesson substep** — study meaning/reading/glyph/strokes before first grade.
+4. **Level browser** (secondary) — browse WK levels, peek stroke order without scheduling.
+5. **Settings** — WK API token, new-per-session (default 10), optional unlock mode later, export/import progress, reset writing progress.
 
 ---
 
@@ -38,316 +168,204 @@ KanjiVG is data + SVG, not React-specific. Libraries like **hanzi-writer** are c
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  Nuxt 4 (Vue 3) — SPA-ish app, SSR optional for shell   │
+│  Nuxt 4 (Vue 3)                                         │
 ├──────────────────────┬──────────────────────────────────┤
-│  Client              │  Server (Nitro)                   │
-│  • Lessons / reviews │  • GET /api/wk/* proxy            │
-│  • Stroke canvas     │  • Token from runtime config/env  │
-│  • Local SRS store   │  • Optional subject cache         │
-│  • KanjiVG assets    │                                  │
+│  Client              │  Data                            │
+│  • Session UI        │  • WK API (subjects, user, SRS)  │
+│  • Reveal + strokes  │  • KanjiVG static assets         │
+│  • Self-grade        │  • IndexedDB writing progress    │
+│  • No drawing layer  │                                  │
 └──────────────────────┴──────────────────────────────────┘
-         │                          │
-         ▼                          ▼
-   IndexedDB (progress)      WaniKani API v2
-   public/kanjivg/*.svg      (subjects, user, SRS defs)
 ```
 
 ### Progress isolation
 
-- **WaniKani** remains source of truth for *which kanji exist* and *your unlock level*.
-- **This app** owns writing assignments: `subject_id`, `srs_stage`, `available_at`, incorrect counts, lesson-completed flag.
-- Never call `POST /reviews` or `PUT /assignments/.../start` against WK for writing practice.
+- **WaniKani:** catalog + optional “my WK level” for soft caps / context.
+- **This app:** `writing_assignments` (subject id, stage, available_at, counts).
+- Never `POST /reviews` to WK for writing.
 
 ---
 
 ## Data sources
 
-### 1. WaniKani API
+### WaniKani API (read-only)
 
 | Endpoint | Use |
 |---|---|
-| `GET /user` | Level, `subscription.max_level_granted` |
-| `GET /subjects?types=kanji` (+ radicals later) | Characters, meanings, readings, level, components |
-| `GET /spaced_repetition_systems` | Interval table to mirror |
-| `GET /assignments` (optional) | Limit writing lessons to items you’ve unlocked/started on WK |
+| `GET /user` | Current WK level (display / optional soft gate) |
+| `GET /subjects?types=kanji` | Characters, meanings, readings, level, lesson order |
+| `GET /spaced_repetition_systems` | Interval table |
 
-Auth: `Authorization: Bearer <token>`, `Wanikani-Revision: 20170710`.
+Auth: Bearer token + `Wanikani-Revision: 20170710`. Cache subjects hard (static content).
 
-Rate limit: 60 req/min — cache subjects aggressively (they rarely change).
+### KanjiVG
 
-### 2. KanjiVG
-
-- Upstream: [KanjiVG](https://github.com/KanjiVG/kanjivg) (stroke order SVGs).
-- License: **Creative Commons Attribution-Share Alike 3.0** ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)).
-- Compliance plan:
-  1. Vendor a pinned subset or full set under `public/kanjivg/` (or fetch at build time).
-  2. Keep `LICENSE` / `COPYING` from KanjiVG in-repo.
-  3. Visible attribution in UI footer and README (see below).
-  4. If we redistribute modified SVGs, share-alike applies to those derivatives.
-
-**Attribution text (UI + README):**
+- [KanjiVG](https://github.com/KanjiVG/kanjivg) — CC BY-SA 3.0.
+- Vendor under `public/kanjivg/` with license files; pin commit/version.
+- UI + README attribution:
 
 > Stroke order diagrams from [KanjiVG](https://kanjivg.tagaini.net/), © Ulrich Apel / KanjiVG contributors, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 
-### 3. Mapping WK characters → KanjiVG files
-
-KanjiVG files are typically named by Unicode code point, e.g. `0f9a8.svg` style paths under `kanji/`.
-
-Helper: `char → codepoint hex → /kanjivg/kanji/{codepoint}.svg`.
-
-Some WK “kanji” or radicals may lack KanjiVG coverage — show a fallback (static character + “no stroke data”).
-
----
-
-## Product UX
-
-### Screens
-
-1. **Home / summary** — reviews due, lessons available, current writing level, streak (optional).
-2. **Lessons** — meaning + reading (from WK) + animated stroke order; user traces once or watches; mark lesson complete → enter SRS stage 1.
-3. **Reviews** — prompt with meaning (and/or reading); user draws on canvas; reveal correct kanji + stroke diagram; **self-grade**: Again / Hard / Good (MVP).
-4. **Item browser** — by WK level; jump to stroke diagram for study.
-5. **Settings** — paste/store API token (local only), unlock mode (`follow WK unlocks` vs `free by level`), SRS tweak later.
-
-### Review prompt variants (v1 → v2)
-
-| Version | Prompt | Response |
-|---|---|---|
-| **MVP** | Show meaning | Draw freely → reveal → self-grade |
-| v1.1 | Show meaning | Draw → compare side-by-side with KanjiVG |
-| v2 | Show meaning | Stroke-by-stroke quiz (order + direction) using path matching |
-
-Self-grade is honest enough for a personal tool and avoids ML handwriting recognition.
-
-### SRS rules (mirror WK)
-
-- Load default WK SRS stages/intervals from API (or hardcode the published table as fallback).
-- Correct (Good): stage + 1, schedule next `available_at` from interval.
-- Hard: optional (stay or smaller bump).
-- Again: stage down (WK-like penalty: drop multiple stages on repeated fails — start simple: drop 1–2 stages).
-- Stage 0 = lesson queue; burn = optional “graduated writing” (stage 9) or stop at Enlightened.
-
-Writing SRS should feel familiar but can be slightly gentler than WK if desired (config flag).
-
-### Unlock policy
-
-**Default:** Only offer writing lessons for kanji whose WK assignment is unlocked (or started). That way you write what you already “know” in WK.
-
-**Alt:** Free progression by level 1→N independent of WK (good if writing lags reading).
+Map: `kanji char → Unicode code point hex → /kanjivg/kanji/{cp}.svg`. Fallback if missing: large static character only.
 
 ---
 
 ## Technical design (Nuxt)
 
-### Project layout (target)
+### Layout (target)
 
 ```
 app/
   pages/
-    index.vue
-    lessons.vue
-    reviews.vue
-    levels/[level].vue
+    index.vue           # home / start session
+    session.vue         # active session queue
+    levels/[level].vue  # optional browser
     settings.vue
   components/
+    PromptCard.vue      # English + reading, kanji hidden
+    RevealPanel.vue     # glyph + grade buttons
     StrokeOrderDiagram.vue
-    WritingCanvas.vue
-    ReviewCard.vue
-    SrsBadge.vue
+    SessionProgress.vue
   composables/
     useWritingSrs.ts
+    useSessionQueue.ts
     useKanjiVg.ts
     useWkSubjects.ts
   utils/
     srs.ts
     kanjivg.ts
-server/
-  api/
-    wk/
-      user.get.ts
-      subjects.get.ts
-      srs.get.ts
+    readings.ts         # pick display reading / meaning
 public/
-  kanjivg/          # vendored SVGs (+ LICENSE)
-docs/
-  PLAN_2_WRITING_APP.md
+  kanjivg/
 ```
 
-### Env / config
+**Removed from earlier plan:** `WritingCanvas`, pen input, stroke-matching quiz (unless revisited much later).
 
-```bash
-# .env (never commit)
-WANIKANI_API_TOKEN=...
-# NUXT_ public only if we intentionally expose something
-```
-
-`nuxt.config.ts` runtimeConfig:
-
-```ts
-runtimeConfig: {
-  wanikaniApiToken: '', // from WANIKANI_API_TOKEN / NUXT_WANIKANI_API_TOKEN
-}
-```
-
-Server routes attach the token; client never needs it if we proxy all WK calls.
-
-For pure local personal use, client-side token in `localStorage` is also fine (simpler, slightly less clean). **Decision for build:** server proxy when deploying to Vercel with env var; optional localStorage override for local dev.
-
-### Client storage
-
-IndexedDB schema (Dexie sketch):
+### Storage (IndexedDB / Dexie)
 
 ```ts
 writing_assignments: {
-  subjectId, // PK
-  level, characters,
+  subjectId,       // PK (WK subject id)
+  level,
+  characters,
   srsStage,
-  unlockedAt, startedAt, availableAt, burnedAt,
-  incorrectCount, correctCount,
-  updatedAt
+  startedAt,
+  availableAt,
+  burnedAt,
+  incorrectCount,
+  correctCount,
+  updatedAt,
 }
-settings: { key, value }
+settings: {
+  // newPerSession: 10, token, etc.
+}
 ```
 
-Export/import JSON backup button (important if browser storage is wiped).
+### Token / deploy
 
-### StrokeOrderDiagram component
+| Mode | Token |
+|---|---|
+| Local | Settings UI → localStorage, or `.env` for tooling |
+| Vercel | **Paste token in Settings** (localStorage per device) |
 
-1. Fetch `/kanjivg/kanji/{cp}.svg`.
-2. Parse path groups (`kvg:type` stroke order).
-3. Render frames: previous strokes muted, current emphasized, start dot (same idea as the Greasyfork/Jisho diagram).
-4. Controls: play animation, step stroke, show all.
+Avoid putting a long-lived WK token in public deployment env unless the deploy is password-protected. Progress is per-browser — use **export/import** when switching devices.
 
-### Vercel
+### StrokeOrderDiagram
 
-- Nitro preset `vercel` (default with Nuxt on Vercel).
-- Set `WANIKANI_API_TOKEN` (or `NUXT_WANIKANI_API_TOKEN`) in project env.
-- Note: personal token in a hosted app means **anyone who can hit your deployment uses your WK quota/data** — protect with:
-  - Vercel Deployment Protection / password, or
-  - Simple app password / magic gate, or
-  - Keep private preview-only.
-
-For “use wherever I am,” prefer **password-protected deployment** or client-entered token (token stays in browser, never on server). **Recommended for personal host:** client-entered token in localStorage + public WK-free assets; server only if we add non-secret APIs later.
-
-**Revised deploy recommendation:**
-
-| Mode | Token location | Hosting |
-|---|---|---|
-| Local | `.env` or settings UI | `npm run dev` |
-| Vercel personal | **User pastes token in Settings** (localStorage) | No shared secret on server; works on any device after paste |
-
-This avoids putting your long-lived WK token in Vercel env for a personal writing app and matches “use on phone + laptop.”
+1. Load vendored KanjiVG SVG.  
+2. Parse stroke paths in order.  
+3. Play / step / show-all controls (same idea as the Greasyfork/Jisho diagram).  
+4. Shown only **after Reveal** (and during lessons).
 
 ---
 
 ## Implementation phases
 
-### Phase 0 — Scaffold ✅ (this PR/session)
+### Phase 0 — Scaffold ✅
 
-- Nuxt minimal app, git repo, `.gitignore`, env example
-- This plan doc
-- Analysis tooling already under `analysis/`
+- Nuxt app, git, analysis tooling, this plan.
 
-### Phase 1 — Content + stroke viewer
+### Phase 1 — Catalog + stroke reveal
 
-- Settings: save WK token (localStorage)
-- Server or client fetch: user + kanji subjects for levels 1…user.level
-- Level browser + item page
-- Vendor KanjiVG subset (levels 1–10 first) or full set
-- `StrokeOrderDiagram` animation
-- Attribution footer
+- Settings: token, batch size default 10.
+- Load WK kanji subjects; cache.
+- Vendor KanjiVG for needed codepoints.
+- Level browser + single-item “study” page with stroke animation.
+- Attribution footer.
 
-### Phase 2 — Local SRS + lessons/reviews MVP
+### Phase 2 — Sessions + SRS (MVP product)
 
-- Implement SRS intervals (from WK API or constants)
-- Lesson flow → create writing assignment
-- Review queue (`available_at <= now`)
-- Canvas + self-grade
-- Summary dashboard
+- Curriculum queue (level order).
+- Session: due reviews → up to 10 new (lesson + practice).
+- Prompt = English + reading; Reveal = kanji + strokes; self-grade.
+- Home counts; progress persisted.
+- Export/import backup.
 
 ### Phase 3 — Polish
 
-- Unlock mode: follow WK assignments
-- Backup/export progress
-- Mobile layout / pen-friendly canvas
-- Offline shell (cached subjects + KanjiVG)
+- Mobile-friendly session UI (large type, fat buttons for “good/again” with pencil in the other hand).
+- Session end summary.
+- Soft settings: skip item, “I know this” jump stage, adjust batch size.
+- Offline: cached subjects + KanjiVG after first load.
 
-### Phase 4 — Optional upgrades
+### Phase 4 — Optional later
 
-- Stroke-order quiz (path matching)
-- Radicals writing track
-- Stats (accuracy, leeches for writing)
-- PWA install
-
----
-
-## KanjiVG acquisition steps (when building Phase 1)
-
-```bash
-# Example — pin a release/commit
-git clone --depth 1 https://github.com/KanjiVG/kanjivg.git tmp-kanjivg
-# copy kanji/*.svg + licensing files into public/kanjivg/
-# document version/commit in public/kanjivg/VERSION
-```
-
-Prefer a **build script** (`scripts/vendor-kanjivg.mjs`) so we don’t hand-copy 6k files blindly; CI/local can regenerate.
-
-Repo size: full KanjiVG is multi‑MB — acceptable for Vercel; if too large, vendor only codepoints for WK levels 1–60 kanji (~2k characters).
+- Vocab writing (multi-character) — out of scope until kanji track works.
+- Stats / writing leeches list.
+- PWA.
+- ~~On-screen drawing~~ — only if you change your mind.
 
 ---
 
-## Compliance checklist
-
-- [ ] KanjiVG license files present
-- [ ] Attribution in UI footer on every main page
-- [ ] Attribution in README
-- [ ] WK content: personal learning use; respect `max_level_granted` if ever multi-user
-- [ ] Do not re-sell WK mnemonics/content
-- [ ] `.env` / tokens never committed
-- [ ] API token rotatable (user already shared in chat — **rotate after this work**)
-
----
-
-## Stack choices (locked for build)
+## Stack choices (locked)
 
 | Choice | Pick |
 |---|---|
-| Framework | **Nuxt 4** + Vue 3 + TypeScript |
-| Styling | TBD at build (UnoCSS or plain CSS — keep simple) |
-| Stroke data | **KanjiVG** (vendored) |
-| Progress DB | IndexedDB (Dexie) |
-| Handwriting v1 | Canvas + self-grade |
-| WK integration | Read-only subjects/user; token in localStorage for Vercel portability |
+| Framework | Nuxt 4 + Vue 3 + TypeScript |
+| Input | **Paper + pencil** (no app drawing) |
+| Prompt | **English meaning + reading** |
+| Grade | Self: Again / Hard / Good |
+| New items | **10 per session** (configurable) |
+| Session order | Reviews due → new batch |
+| Stroke data | KanjiVG (vendored, attributed) |
+| Progress | IndexedDB; export/import |
+| WK | Read-only catalog |
 | Host | Local → Vercel |
 
 ---
 
-## Open decisions (confirm before/during build)
+## Decisions (updated)
 
-1. **Unlock mode default:** follow WK unlocks vs free-by-level?
-2. **Scope v1:** kanji only, or radicals too?
-3. **Styling:** minimal custom CSS vs Nuxt UI?
-4. **Token UX:** localStorage paste only (recommended for Vercel), or server env proxy?
+| Topic | Decision |
+|---|---|
+| Drawing on screen | **No** |
+| Prompt | English + hiragana/katakana reading |
+| Batch size | **10** new / session default |
+| Curriculum start | **Level 1 upward** (writing track independent of WK forgetfulness) |
+| Scope v1 | **Kanji only** |
+| Styling | Minimal CSS, large readable session UI |
+| Token | localStorage paste for portability |
 
-Suggested defaults: **follow WK unlocks**, **kanji only**, **minimal CSS**, **localStorage token**.
+Still flexible at build time: exact Hard-grade math; whether lesson includes an immediate practice card; on vs kun preference when both exist.
 
 ---
 
 ## Success criteria (MVP)
 
-- [ ] Load your WK kanji list with a token
-- [ ] Show animated stroke order for a kanji via KanjiVG
-- [ ] Complete a lesson and get a writing review scheduled
-- [ ] Complete a self-graded review and see SRS stage change
-- [ ] Progress survives refresh (IndexedDB)
-- [ ] Deploys to Vercel and works after pasting token on another device
-- [ ] KanjiVG attribution visible
+- [ ] Start a session with N due reviews + up to 10 new kanji
+- [ ] See English + reading with kanji hidden
+- [ ] Reveal shows kanji + KanjiVG stroke order
+- [ ] Self-grade updates SRS and next `available_at`
+- [ ] Progress survives refresh
+- [ ] No drawing UI required
+- [ ] Attribution visible; token not committed
 
 ---
 
 ## Out of scope (explicit)
 
 - Replacing WaniKani
-- Syncing writing fails into WK SRS
-- Scraping Jisho for strokes (KanjiVG only)
-- Perfect automatic handwriting recognition in v1
+- Syncing writing results into WK SRS
+- Scraping Jisho (KanjiVG only)
+- Handwriting recognition / canvas tracing
+- Multi-kanji vocab compounds (until later)
