@@ -159,7 +159,7 @@ onMounted(() => {
       <NuxtLink to="/">Exit</NuxtLink>
     </nav>
 
-    <div v-if="syncing && !ready" class="card">Syncing catalog into IndexedDB…</div>
+    <div v-if="syncing && !ready" class="card">Syncing catalog into Neon…</div>
     <div v-else-if="error" class="card">
       <p>{{ error }}</p>
       <NuxtLink to="/settings" class="btn">Settings</NuxtLink>

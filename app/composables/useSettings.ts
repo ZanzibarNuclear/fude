@@ -1,5 +1,4 @@
 import type { AppSettings } from '~/utils/types'
-import { getDb, loadSettings, migrateFromLocalStorage, saveSettings } from '~/utils/db'
 
 const defaults: AppSettings = {
   token: '',
@@ -12,33 +11,28 @@ export function useSettings() {
   const ready = useState('settings-ready', () => false)
 
   async function init() {
-    if (!import.meta.client) return
-    await migrateFromLocalStorage()
-    settings.value = await loadSettings()
-    ready.value = true
+    try {
+      const data = await $fetch<AppSettings>('/api/settings')
+      settings.value = { ...defaults, ...data }
+    } catch (e) {
+      console.warn('Failed to load settings from Neon', e)
+    } finally {
+      ready.value = true
+    }
   }
 
   async function update(partial: Partial<AppSettings>) {
-    settings.value = { ...settings.value, ...partial }
-    if (import.meta.client) {
-      await saveSettings(settings.value)
-    }
+    const next = { ...settings.value, ...partial }
+    settings.value = next
+    const saved = await $fetch<AppSettings>('/api/settings', {
+      method: 'PUT',
+      body: next,
+    })
+    settings.value = { ...defaults, ...saved }
   }
 
   async function reload() {
-    if (!import.meta.client) return
-    settings.value = await loadSettings()
-  }
-
-  if (import.meta.client && !ready.value) {
-    // Fire once per app load
-    const booting = useState('settings-booting', () => false)
-    if (!booting.value) {
-      booting.value = true
-      init().finally(() => {
-        booting.value = false
-      })
-    }
+    await init()
   }
 
   return { settings, ready, update, reload, init }

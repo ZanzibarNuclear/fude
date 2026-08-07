@@ -93,7 +93,7 @@ watch(
 
         <div class="card stack">
           <p class="muted" style="margin: 0">
-            Catalog (IndexedDB):
+            Catalog (Neon):
             <template v-if="hasCatalog">
               {{ summary.kanjiCount }} kanji · {{ summary.vocabCount }} vocab
               <template v-if="summary.syncedAt">
@@ -129,7 +129,7 @@ watch(
           </p>
           <p class="muted" style="margin: 0; font-size: 0.85rem">
             Sync only <strong>reads</strong> from WaniKani. Catalog and writing progress
-            stay in this browser’s IndexedDB — nothing is written back to WK.
+            live in Neon Postgres — nothing is written back to WK.
           </p>
         </div>
       </div>

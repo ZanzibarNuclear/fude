@@ -1,6 +1,5 @@
 /**
- * Boot IndexedDB, migrate any old localStorage blobs, hydrate app state.
- * All WaniKani traffic remains GET-only (catalog sync).
+ * Hydrate app state from Neon via Nitro API routes.
  */
 export default defineNuxtPlugin(async () => {
   const { init: initSettings } = useSettings()

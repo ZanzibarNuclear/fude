@@ -25,7 +25,7 @@ Open the app → **Settings** → paste your WaniKani API token → **Save & syn
 4. Write on **paper** with a pencil.
 5. **Reveal** → character + stroke order → self-grade Again / Hard / Good.
 
-Progress is stored in **localStorage** on this device. Use Settings → Export JSON before switching browsers.
+Progress and catalog are stored in **Neon Postgres** (`DATABASE_URL`). Sync still only *reads* from WaniKani.
 
 ### Attribution
 

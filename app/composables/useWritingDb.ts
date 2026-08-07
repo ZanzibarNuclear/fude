@@ -1,6 +1,5 @@
 import type { WritingAssignment } from '~/utils/types'
-import { applyGrade, type Grade } from '~/utils/srs'
-import { getDb, migrateFromLocalStorage } from '~/utils/db'
+import type { Grade } from '~/utils/srs'
 
 export function useWritingDb() {
   const assignments = useState<Record<string, WritingAssignment>>(
@@ -10,24 +9,17 @@ export function useWritingDb() {
   const ready = useState('writing-db-ready', () => false)
 
   async function hydrate() {
-    if (!import.meta.client) return
-    await migrateFromLocalStorage()
-    const rows = await getDb().assignments.toArray()
-    const map: Record<string, WritingAssignment> = {}
-    for (const row of rows) {
-      map[String(row.subjectId)] = row
-    }
-    assignments.value = map
-    ready.value = true
-  }
-
-  if (import.meta.client && !ready.value) {
-    const booting = useState('writing-db-booting', () => false)
-    if (!booting.value) {
-      booting.value = true
-      hydrate().finally(() => {
-        booting.value = false
-      })
+    try {
+      const rows = await $fetch<WritingAssignment[]>('/api/assignments')
+      const map: Record<string, WritingAssignment> = {}
+      for (const row of rows) {
+        map[String(row.subjectId)] = row
+      }
+      assignments.value = map
+    } catch (e) {
+      console.warn('Failed to load assignments from Neon', e)
+    } finally {
+      ready.value = true
     }
   }
 
@@ -39,13 +31,10 @@ export function useWritingDb() {
     return Object.values(assignments.value)
   }
 
-  async function upsert(a: WritingAssignment) {
+  function setLocal(a: WritingAssignment) {
     assignments.value = {
       ...assignments.value,
       [String(a.subjectId)]: a,
-    }
-    if (import.meta.client) {
-      await getDb().assignments.put(a)
     }
   }
 
@@ -55,54 +44,33 @@ export function useWritingDb() {
   ): Promise<WritingAssignment> {
     const existing = get(subjectId)
     if (existing) return existing
-    const now = new Date().toISOString()
-    const created: WritingAssignment = {
-      subjectId,
-      characters: meta.characters,
-      level: meta.level,
-      lessonPosition: meta.lessonPosition,
-      srsStage: 0,
-      startedAt: null,
-      availableAt: null,
-      burnedAt: null,
-      correctCount: 0,
-      incorrectCount: 0,
-      updatedAt: now,
-    }
-    await upsert(created)
-    return created
+    const row = await $fetch<WritingAssignment>('/api/assignments/ensure', {
+      method: 'POST',
+      body: {
+        subjectId,
+        characters: meta.characters,
+        level: meta.level,
+        lessonPosition: meta.lessonPosition,
+      },
+    })
+    setLocal(row)
+    return row
   }
 
   async function startLesson(subjectId: number) {
-    const a = get(subjectId)
-    if (!a) return
-    if (a.startedAt) return
-    const now = new Date().toISOString()
-    await upsert({
-      ...a,
-      srsStage: 1,
-      startedAt: now,
-      availableAt: now,
-      updatedAt: now,
+    const row = await $fetch<WritingAssignment>('/api/assignments/start', {
+      method: 'POST',
+      body: { subjectId },
     })
+    setLocal(row)
   }
 
   async function grade(subjectId: number, g: Grade) {
-    const a = get(subjectId)
-    if (!a) return
-    const current = a.srsStage < 1 ? 1 : a.srsStage
-    const { stage, availableAt } = applyGrade(current, g)
-    const now = new Date().toISOString()
-    await upsert({
-      ...a,
-      srsStage: stage,
-      startedAt: a.startedAt ?? now,
-      availableAt: stage >= 9 ? null : availableAt.toISOString(),
-      burnedAt: stage >= 9 ? now : null,
-      correctCount: a.correctCount + (g === 'again' ? 0 : 1),
-      incorrectCount: a.incorrectCount + (g === 'again' ? 1 : 0),
-      updatedAt: now,
+    const row = await $fetch<WritingAssignment>('/api/assignments/grade', {
+      method: 'POST',
+      body: { subjectId, grade: g },
     })
+    setLocal(row)
   }
 
   function reviewsDue(now = new Date()): WritingAssignment[] {
@@ -138,20 +106,16 @@ export function useWritingDb() {
     if (!data.assignments || typeof data.assignments !== 'object') {
       throw new Error('Invalid backup file')
     }
-    const rows = Object.values(data.assignments as Record<string, WritingAssignment>)
-    assignments.value = data.assignments
-    if (import.meta.client) {
-      const db = getDb()
-      await db.assignments.clear()
-      if (rows.length) await db.assignments.bulkPut(rows)
-    }
+    await $fetch('/api/assignments/import', {
+      method: 'POST',
+      body: { assignments: data.assignments },
+    })
+    await hydrate()
   }
 
   async function resetAll() {
+    await $fetch('/api/assignments/reset', { method: 'POST' })
     assignments.value = {}
-    if (import.meta.client) {
-      await getDb().assignments.clear()
-    }
   }
 
   return {

@@ -39,7 +39,7 @@ async function syncNow() {
   try {
     await sync(settings.value.token)
     await update({ lastSyncAt: new Date().toISOString() })
-    message.value = `Synced ${summary.value.kanjiCount} kanji + ${summary.value.vocabCount} vocab into IndexedDB.`
+    message.value = `Synced ${summary.value.kanjiCount} kanji + ${summary.value.vocabCount} vocab into Neon.`
   } catch {
     message.value = syncError.value || 'Sync failed'
   }
@@ -95,8 +95,9 @@ async function resetProgress() {
           />
         </label>
         <p class="muted" style="margin: 0; font-size: 0.85rem">
-          Create a token at wanikani.com → Settings → API Tokens. Stored in IndexedDB on
-          this device. Sync is <strong>read-only</strong> (GET subjects only).
+          Create a token at wanikani.com → Settings → API Tokens. Stored in Neon with
+          your settings. Sync is <strong>read-only</strong> against WaniKani (GET subjects
+          only).
         </p>
 
         <label class="field">
@@ -123,8 +124,7 @@ async function resetProgress() {
       <div class="card stack">
         <h2>Progress backup</h2>
         <p class="muted" style="margin: 0">
-          Writing SRS lives in IndexedDB on this browser. Export before clearing data or
-          switching devices.
+          Writing SRS lives in Neon. Export is still useful as a backup.
         </p>
         <div class="row">
           <button type="button" class="btn" @click="downloadBackup">Export JSON</button>
