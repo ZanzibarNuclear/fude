@@ -9,12 +9,12 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'Kanji Writing Practice',
+      title: '書き方練習',
       meta: [
         {
           name: 'description',
           content:
-            'Paper-and-pencil kanji writing practice with WaniKani data and KanjiVG stroke order.',
+            '書き方練習 — kanji writing practice with WaniKani data and KanjiVG stroke order.',
         },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       ],

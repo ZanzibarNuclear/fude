@@ -1,4 +1,6 @@
 <script setup lang="ts">
+useHead({ title: '設定 · 書き方練習' })
+
 const { settings, ready: settingsReady, update } = useSettings()
 const { summary, syncing, syncError, sync } = useWkCatalog()
 const db = useWritingDb()
@@ -75,7 +77,7 @@ async function resetProgress() {
 <template>
   <div class="page">
     <nav class="nav">
-      <NuxtLink to="/" class="brand">書く</NuxtLink>
+      <NuxtLink to="/" class="brand">書き方練習</NuxtLink>
       <NuxtLink to="/">Home</NuxtLink>
       <NuxtLink to="/settings">Settings</NuxtLink>
     </nav>

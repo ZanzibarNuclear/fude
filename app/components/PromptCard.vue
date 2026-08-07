@@ -11,24 +11,20 @@ defineProps<{
   <div class="prompt">
     <p v-if="level" class="level">レベル {{ level }}</p>
 
-    <section v-if="clue.onyomi.length" class="block">
-      <h2>音読み</h2>
-      <p class="kana">{{ clue.onyomi.join('　·　') }}</p>
-    </section>
-
-    <section v-if="clue.kunyomi.length" class="block">
-      <h2>訓読み</h2>
-      <p class="kana">{{ clue.kunyomi.join('　·　') }}</p>
-    </section>
-
-    <section v-if="clue.vocabReadings.length" class="block">
-      <h2>ことば</h2>
-      <ul class="vocab">
-        <li v-for="(v, i) in clue.vocabReadings" :key="i" class="kana">
-          {{ v }}
-        </li>
-      </ul>
-    </section>
+    <div class="rows">
+      <div v-if="clue.onyomi.length" class="row-clue">
+        <span class="label">音読み</span>
+        <span class="kana">{{ clue.onyomi.join('、') }}</span>
+      </div>
+      <div v-if="clue.kunyomi.length" class="row-clue">
+        <span class="label">訓読み</span>
+        <span class="kana">{{ clue.kunyomi.join('、') }}</span>
+      </div>
+      <div v-if="clue.vocabReadings.length" class="row-clue">
+        <span class="label">言葉</span>
+        <span class="kana">{{ clue.vocabReadings.join('、') }}</span>
+      </div>
+    </div>
 
     <p
       v-if="!clue.onyomi.length && !clue.kunyomi.length && !clue.vocabReadings.length"
@@ -36,53 +32,48 @@ defineProps<{
     >
       No kana clues for this item.
     </p>
-
-    <p class="hint">Practice paper に書いてください</p>
   </div>
 </template>
 
 <style scoped>
 .prompt {
-  text-align: center;
-  padding: 1rem 0.5rem;
+  text-align: left;
+  padding: 0.15rem 0;
 }
 .level {
   color: #888;
-  font-size: 0.85rem;
-  margin: 0 0 1.25rem;
-}
-.block {
-  margin-bottom: 1.5rem;
-}
-.block h2 {
   font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: #666;
   margin: 0 0 0.5rem;
-  text-transform: none;
+  text-align: center;
 }
-.kana {
-  font-size: clamp(1.5rem, 5vw, 2rem);
-  line-height: 1.6;
-  margin: 0;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-}
-.vocab {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.rows {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
-.hint {
-  margin-top: 2rem;
-  color: #999;
-  font-size: 0.95rem;
+.row-clue {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr;
+  gap: 0.5rem 0.75rem;
+  align-items: baseline;
+}
+.label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #666;
+  letter-spacing: 0.04em;
+  padding-top: 0.15rem;
+}
+.kana {
+  font-size: clamp(1.15rem, 3.5vw, 1.45rem);
+  line-height: 1.45;
+  margin: 0;
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 .empty {
   color: #a33;
+  text-align: center;
+  margin: 0;
 }
 </style>

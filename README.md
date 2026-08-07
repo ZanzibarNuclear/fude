@@ -1,9 +1,9 @@
-# wanikani-assist
+# wanikani-assist / 書き方練習
 
 Personal tools around [WaniKani](https://www.wanikani.com/):
 
 1. **Reset analysis** — `analysis/` (see `analysis/RESET_ANALYSIS.md`).
-2. **Kanji writing practice** — Nuxt app: paper-and-pencil writing with kana-only clues, local SRS, [KanjiVG](https://kanjivg.tagaini.net/) stroke order.
+2. **書き方練習** — Nuxt app: stylus or paper writing with kana-only clues, SRS in Neon, [KanjiVG](https://kanjivg.tagaini.net/) stroke order.
 
 ## Writing app (quick start)
 

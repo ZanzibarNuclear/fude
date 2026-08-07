@@ -6,5 +6,4 @@ export function kanjiVgPath(character: string): string {
   return `https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/${hex}.svg`
 }
 
-export const KANJIVG_ATTRIBUTION =
-  'Stroke order diagrams from KanjiVG (kanjivg.tagaini.net), © Ulrich Apel / contributors, CC BY-SA 3.0.'
+export const KANJIVG_URL = 'https://kanjivg.tagaini.net/'

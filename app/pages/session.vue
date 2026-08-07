@@ -3,6 +3,9 @@ import { buildClue, primaryMeanings } from '~/utils/clues'
 import { stageName, type Grade } from '~/utils/srs'
 import type { SessionCard, WritingClue } from '~/utils/types'
 
+
+useHead({ title: '書き方練習' })
+
 const { settings, ready: settingsReady } = useSettings()
 const {
   summary,
@@ -21,6 +24,7 @@ const phase = ref<'prompt' | 'reveal' | 'lesson' | 'done'>('prompt')
 const ready = ref(false)
 const error = ref('')
 const sessionStats = ref({ good: 0, hard: 0, again: 0, lessons: 0 })
+const padStrokeCount = ref(0)
 
 const current = computed(() => queue.value[index.value] ?? null)
 const kanji = computed(() =>
@@ -39,6 +43,9 @@ const progressLabel = computed(() => {
   if (!queue.value.length) return ''
   return `${index.value + 1} / ${queue.value.length}`
 })
+const padKey = computed(
+  () => `${current.value?.subjectId ?? ''}-${index.value}-${phase.value}`,
+)
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr]
@@ -77,6 +84,7 @@ async function buildQueue() {
 }
 
 async function showCard() {
+  padStrokeCount.value = 0
   const c = current.value
   if (!c) {
     phase.value = 'done'
@@ -115,7 +123,6 @@ async function init() {
   error.value = ''
   ready.value = false
 
-  // Wait briefly for plugin hydration
   for (let i = 0; i < 50 && (!settingsReady.value || !catalogReady.value || !db.ready.value); i++) {
     await new Promise((r) => setTimeout(r, 50))
   }
@@ -154,7 +161,7 @@ onMounted(() => {
 <template>
   <div class="page">
     <nav class="nav">
-      <NuxtLink to="/" class="brand">書く</NuxtLink>
+      <NuxtLink to="/" class="brand">書き方練習</NuxtLink>
       <span class="muted">{{ progressLabel }}</span>
       <NuxtLink to="/">Exit</NuxtLink>
     </nav>
@@ -166,7 +173,7 @@ onMounted(() => {
     </div>
 
     <template v-else-if="ready && phase === 'done'">
-      <div class="card stack" style="text-align: center">
+      <div class="card stack tight" style="text-align: center">
         <h1>Session complete</h1>
         <p class="muted">
           Good {{ sessionStats.good }} · Hard {{ sessionStats.hard }} · Again
@@ -180,8 +187,8 @@ onMounted(() => {
     </template>
 
     <template v-else-if="ready && current && kanji && clue">
-      <div v-if="phase === 'lesson'" class="card stack">
-        <p class="muted" style="margin: 0; text-align: center">
+      <div v-if="phase === 'lesson'" class="card stack tight">
+        <p class="meta">
           Lesson · L{{ kanji.data.level }}
         </p>
         <div class="glyph">{{ characters }}</div>
@@ -198,8 +205,8 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-else-if="phase === 'prompt'" class="card stack">
-        <p class="muted" style="margin: 0; text-align: center">
+      <div v-else-if="phase === 'prompt'" class="card stack tight">
+        <p class="meta">
           {{ current.kind === 'review' ? 'Review' : 'Practice' }}
           <template v-if="assignment && assignment.srsStage >= 1">
             · {{ stageName(assignment.srsStage) }}
@@ -207,23 +214,29 @@ onMounted(() => {
           · L{{ kanji.data.level }}
         </p>
         <PromptCard :clue="clue" />
+        <DrawingPad
+          :reset-key="padKey"
+          :size="260"
+          @strokes="padStrokeCount = $event.length"
+        />
         <button
           type="button"
           class="btn btn-primary btn-lg"
-          style="align-self: center; margin-top: 0.5rem"
+          style="align-self: center"
           @click="reveal"
         >
           Reveal
         </button>
       </div>
 
-      <div v-else-if="phase === 'reveal'" class="card stack">
+      <div v-else-if="phase === 'reveal'" class="card stack tight">
         <div class="glyph">{{ characters }}</div>
         <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
-        <StrokeOrderDiagram :character="characters" />
-        <p class="muted" style="text-align: center; margin: 0.5rem 0 0">
-          How did your writing look?
+        <p v-if="padStrokeCount" class="muted pad-note">
+          Your drawing: {{ padStrokeCount }} stroke{{ padStrokeCount === 1 ? '' : 's' }}
         </p>
+        <StrokeOrderDiagram :character="characters" />
+        <p class="grade-prompt">How did your writing look?</p>
         <div class="row grade-row">
           <button type="button" class="btn btn-again btn-lg" @click="grade('again')">
             Again
@@ -243,9 +256,18 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.stack.tight {
+  gap: 0.65rem;
+}
+.meta {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
 .glyph {
-  font-size: clamp(4rem, 18vw, 6.5rem);
-  line-height: 1.1;
+  font-size: clamp(3.25rem, 14vw, 5rem);
+  line-height: 1.05;
   text-align: center;
   font-weight: 500;
 }
@@ -253,10 +275,21 @@ onMounted(() => {
   text-align: center;
   color: var(--muted);
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.95rem;
+}
+.pad-note {
+  text-align: center;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.grade-prompt {
+  text-align: center;
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 .grade-row {
   justify-content: center;
-  margin-top: 0.5rem;
+  margin-top: 0.15rem;
 }
 </style>

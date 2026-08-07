@@ -150,12 +150,12 @@ watch(
 
 <style scoped>
 .stroke-host {
-  width: min(280px, 100%);
+  width: min(220px, 100%);
   margin: 0 auto;
   background: #fafafa;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid #e8e8e8;
-  padding: 8px;
+  padding: 6px;
 }
 .stroke-host :deep(.kvg-svg) {
   width: 100%;
@@ -165,10 +165,10 @@ watch(
 .controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.35rem;
   align-items: center;
   justify-content: center;
-  margin-top: 0.75rem;
+  margin-top: 0.4rem;
 }
 .muted {
   color: #666;

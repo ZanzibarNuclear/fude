@@ -1,4 +1,6 @@
 <script setup lang="ts">
+useHead({ title: '書き方練習' })
+
 const { settings, ready: settingsReady } = useSettings()
 const { catalog, summary, kanjiSorted, syncing, syncError, sync, ready: catalogReady } =
   useWkCatalog()
@@ -46,17 +48,17 @@ watch(
 <template>
   <div class="page">
     <nav class="nav">
-      <NuxtLink to="/" class="brand">書く</NuxtLink>
+      <NuxtLink to="/" class="brand">書き方練習</NuxtLink>
       <NuxtLink to="/">Home</NuxtLink>
       <NuxtLink to="/settings">Settings</NuxtLink>
     </nav>
 
     <div class="stack">
       <header>
-        <h1>Kanji writing practice</h1>
+        <h1>書き方練習</h1>
         <p class="muted">
-          Clues are on/kun + vocab in hiragana. Write on paper, then reveal stroke
-          order and self-grade.
+          Clues are on/kun + vocab in hiragana. Write with stylus or paper, reveal stroke
+          order, self-grade.
         </p>
       </header>
 
