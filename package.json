@@ -7,12 +7,22 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "db:push": "dotenv -e .env -e .env.local -- drizzle-kit push",
+    "db:studio": "dotenv -e .env -e .env.local -- drizzle-kit studio",
+    "db:generate": "dotenv -e .env -e .env.local -- drizzle-kit generate"
   },
+
   "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
     "dexie": "^4.4.4",
+    "drizzle-orm": "^0.45.2",
     "nuxt": "^4.5.2",
     "vue": "^3.5.40",
     "vue-router": "^5.2.0"
+  },
+  "devDependencies": {
+    "dotenv-cli": "^11.0.0",
+    "drizzle-kit": "^0.31.10"
   }
 }

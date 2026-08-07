@@ -3,6 +3,10 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   css: ['~/assets/css/main.css'],
+  runtimeConfig: {
+    // Server-only. Set DATABASE_URL in .env (Neon connection string).
+    databaseUrl: '',
+  },
   app: {
     head: {
       title: 'Kanji Writing Practice',
@@ -17,3 +21,4 @@ export default defineNuxtConfig({
     },
   },
 })
+
