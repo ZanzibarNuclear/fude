@@ -1,0 +1,244 @@
+<script setup lang="ts">
+import { buildClue, primaryMeanings } from '~/utils/clues'
+import { stageName, type Grade } from '~/utils/srs'
+import type { SessionCard, WritingClue } from '~/utils/types'
+
+const { settings } = useSettings()
+const { catalog, kanjiSorted, vocabMap, getKanji, sync, syncing } = useWkCatalog()
+const db = useWritingDb()
+
+const queue = ref<SessionCard[]>([])
+const index = ref(0)
+const phase = ref<'prompt' | 'reveal' | 'lesson' | 'done'>('prompt')
+const ready = ref(false)
+const error = ref('')
+const sessionStats = ref({ good: 0, hard: 0, again: 0, lessons: 0 })
+
+const current = computed(() => queue.value[index.value] ?? null)
+const kanji = computed(() =>
+  current.value ? getKanji(current.value.subjectId) : undefined,
+)
+const characters = computed(() => kanji.value?.data.characters ?? '')
+const clue = computed<WritingClue | null>(() => {
+  if (!kanji.value) return null
+  return buildClue(kanji.value, vocabMap.value)
+})
+const meanings = computed(() => (kanji.value ? primaryMeanings(kanji.value) : []))
+const assignment = computed(() =>
+  current.value ? db.get(current.value.subjectId) : undefined,
+)
+const progressLabel = computed(() => {
+  if (!queue.value.length) return ''
+  return `${index.value + 1} / ${queue.value.length}`
+})
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+function buildQueue() {
+  const started = db.startedIds()
+  const due = shuffle(db.reviewsDue())
+  const cards: SessionCard[] = due.map((a) => ({
+    kind: 'review',
+    subjectId: a.subjectId,
+  }))
+
+  const newLimit = settings.value.newPerSession
+  let added = 0
+  for (const k of kanjiSorted.value) {
+    if (added >= newLimit) break
+    if (started.has(k.id)) continue
+    if (!k.data.characters) continue
+    db.ensure(k.id, {
+      characters: k.data.characters,
+      level: k.data.level,
+      lessonPosition: k.data.lesson_position ?? 0,
+    })
+    cards.push({ kind: 'lesson', subjectId: k.id })
+    cards.push({ kind: 'practice', subjectId: k.id })
+    added++
+  }
+
+  return cards
+}
+
+function showCard() {
+  const c = current.value
+  if (!c) {
+    phase.value = 'done'
+    return
+  }
+  if (c.kind === 'lesson') {
+    phase.value = 'lesson'
+    db.startLesson(c.subjectId)
+  } else {
+    phase.value = 'prompt'
+  }
+}
+
+function finishLesson() {
+  sessionStats.value.lessons++
+  // Move to practice card (next in queue) or advance
+  index.value++
+  showCard()
+}
+
+function reveal() {
+  phase.value = 'reveal'
+}
+
+function grade(g: Grade) {
+  if (!current.value) return
+  db.grade(current.value.subjectId, g)
+  if (g === 'good') sessionStats.value.good++
+  else if (g === 'hard') sessionStats.value.hard++
+  else sessionStats.value.again++
+
+  index.value++
+  showCard()
+}
+
+async function init() {
+  error.value = ''
+  if (!settings.value.token) {
+    error.value = 'Set your API token in Settings first.'
+    return
+  }
+  if (!catalog.value) {
+    try {
+      await sync(settings.value.token)
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to sync catalog'
+      return
+    }
+  }
+
+  queue.value = buildQueue()
+  index.value = 0
+  sessionStats.value = { good: 0, hard: 0, again: 0, lessons: 0 }
+  if (!queue.value.length) {
+    phase.value = 'done'
+  } else {
+    showCard()
+  }
+  ready.value = true
+}
+
+onMounted(() => {
+  init()
+})
+</script>
+
+<template>
+  <div class="page">
+    <nav class="nav">
+      <NuxtLink to="/" class="brand">書く</NuxtLink>
+      <span class="muted">{{ progressLabel }}</span>
+      <NuxtLink to="/">Exit</NuxtLink>
+    </nav>
+
+    <div v-if="syncing && !ready" class="card">Syncing catalog…</div>
+    <div v-else-if="error" class="card">
+      <p>{{ error }}</p>
+      <NuxtLink to="/settings" class="btn">Settings</NuxtLink>
+    </div>
+
+    <template v-else-if="ready && phase === 'done'">
+      <div class="card stack" style="text-align: center">
+        <h1>Session complete</h1>
+        <p class="muted">
+          Good {{ sessionStats.good }} · Hard {{ sessionStats.hard }} · Again
+          {{ sessionStats.again }} · Lessons {{ sessionStats.lessons }}
+        </p>
+        <div class="row" style="justify-content: center">
+          <NuxtLink to="/" class="btn btn-primary">Home</NuxtLink>
+          <button type="button" class="btn" @click="init">Another session</button>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="ready && current && kanji && clue">
+      <!-- LESSON -->
+      <div v-if="phase === 'lesson'" class="card stack">
+        <p class="muted" style="margin: 0; text-align: center">
+          Lesson · L{{ kanji.data.level }}
+        </p>
+        <div class="glyph">{{ characters }}</div>
+        <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
+        <PromptCard :clue="clue" />
+        <StrokeOrderDiagram :character="characters" />
+        <button type="button" class="btn btn-primary btn-lg" style="align-self: center" @click="finishLesson">
+          Got it — practice next
+        </button>
+      </div>
+
+      <!-- PROMPT -->
+      <div v-else-if="phase === 'prompt'" class="card stack">
+        <p class="muted" style="margin: 0; text-align: center">
+          {{ current.kind === 'review' ? 'Review' : 'Practice' }}
+          <template v-if="assignment && assignment.srsStage >= 1">
+            · {{ stageName(assignment.srsStage) }}
+          </template>
+          · L{{ kanji.data.level }}
+        </p>
+        <PromptCard :clue="clue" />
+        <button
+          type="button"
+          class="btn btn-primary btn-lg"
+          style="align-self: center; margin-top: 0.5rem"
+          @click="reveal"
+        >
+          Reveal
+        </button>
+      </div>
+
+      <!-- REVEAL -->
+      <div v-else-if="phase === 'reveal'" class="card stack">
+        <div class="glyph">{{ characters }}</div>
+        <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
+        <StrokeOrderDiagram :character="characters" />
+        <p class="muted" style="text-align: center; margin: 0.5rem 0 0">
+          How did your writing look?
+        </p>
+        <div class="row grade-row">
+          <button type="button" class="btn btn-again btn-lg" @click="grade('again')">
+            Again
+          </button>
+          <button type="button" class="btn btn-hard btn-lg" @click="grade('hard')">
+            Hard
+          </button>
+          <button type="button" class="btn btn-good btn-lg" @click="grade('good')">
+            Good
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <AppFooter />
+  </div>
+</template>
+
+<style scoped>
+.glyph {
+  font-size: clamp(4rem, 18vw, 6.5rem);
+  line-height: 1.1;
+  text-align: center;
+  font-weight: 500;
+}
+.meanings {
+  text-align: center;
+  color: var(--muted);
+  margin: 0;
+  font-size: 1rem;
+}
+.grade-row {
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+</style>

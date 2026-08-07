@@ -2,41 +2,45 @@
 
 Personal tools around [WaniKani](https://www.wanikani.com/):
 
-1. **Reset analysis** — research script that recommends how far to reset after a long break (`analysis/`).
-2. **Writing practice app** — Nuxt app for learning to *write* kanji with WK levels/SRS pacing and [KanjiVG](https://kanjivg.tagaini.net/) stroke order (planned; see `docs/PLAN_2_WRITING_APP.md`).
+1. **Reset analysis** — `analysis/` (see `analysis/RESET_ANALYSIS.md`).
+2. **Kanji writing practice** — Nuxt app: paper-and-pencil writing with kana-only clues, local SRS, [KanjiVG](https://kanjivg.tagaini.net/) stroke order.
 
-## Setup
+## Writing app (quick start)
 
 ```bash
-cp .env.example .env
-# put your WaniKani API token in .env
-
+cp .env.example .env   # optional; token can also be pasted in Settings UI
 npm install
 npm run dev
 ```
 
-### Reset analysis
+Open the app → **Settings** → paste your WaniKani API token → **Save & sync catalog** → **Home** → **Start session**.
+
+### How a session works
+
+1. Reviews due (local SRS), then up to **10 new** kanji (configurable).
+2. **Lesson:** see character + readings/vocab clues + stroke order.
+3. **Practice/Review clue (no English, no kanji glyphs):**
+   - 音読み / 訓読み in hiragana  
+   - ことば — a few vocab **readings** in hiragana only  
+4. Write on **paper** with a pencil.
+5. **Reveal** → character + stroke order → self-grade Again / Hard / Good.
+
+Progress is stored in **localStorage** on this device. Use Settings → Export JSON before switching browsers.
+
+### Attribution
+
+Stroke order diagrams from [KanjiVG](https://kanjivg.tagaini.net/), © Ulrich Apel / contributors, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+
+Kanji catalog via the WaniKani API for personal learning. Writing progress never writes back to WaniKani.
+
+## Analysis
 
 ```bash
+# WANIKANI_API_TOKEN in .env
 python3 analysis/reset_analysis.py --force
-# writes analysis/RESET_ANALYSIS.md
 ```
-
-## Security
-
-- Never commit `.env` or API tokens.
-- Analysis cache under `analysis/cache/` is gitignored (personal progress data).
-- If a token was shared in chat or committed by mistake, **revoke/rotate it** in WaniKani settings.
-
-## License / attribution
-
-App code: private/personal unless otherwise noted.
-
-Stroke order data (when vendored): **KanjiVG**, © Ulrich Apel / contributors, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
-
-WaniKani subject content is © Tofugu / WaniKani; used for personal learning via their API. Not for resale or multi-tenant commercial apps without respecting their terms and subscription limits.
 
 ## Docs
 
+- [Writing app plan](./docs/PLAN_2_WRITING_APP.md)
 - [Reset analysis report](./analysis/RESET_ANALYSIS.md)
-- [Plan 2 — writing app](./docs/PLAN_2_WRITING_APP.md)
