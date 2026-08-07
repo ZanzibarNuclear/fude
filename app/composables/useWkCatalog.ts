@@ -1,13 +1,21 @@
 import type { WkSubject } from '~/utils/types'
+import {
+  getCatalogMeta,
+  getDb,
+  migrateFromLocalStorage,
+  slimKanji,
+  slimVocab,
+  type KanjiRow,
+  type VocabRow,
+} from '~/utils/db'
 
 const API = 'https://api.wanikani.com/v2'
 const REVISION = '20170710'
-const CACHE_KEY = 'wk-write:catalog'
 
-export interface Catalog {
-  kanji: WkSubject[]
-  vocabById: Record<string, WkSubject>
-  syncedAt: string
+export interface CatalogSummary {
+  kanjiCount: number
+  vocabCount: number
+  syncedAt: string | null
 }
 
 async function fetchCollection(
@@ -37,49 +45,118 @@ async function fetchCollection(
   return items
 }
 
-function loadCache(): Catalog | null {
-  if (!import.meta.client) return null
-  try {
-    const raw = localStorage.getItem(CACHE_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
+/** Adapt slim DB rows to the WkSubject shape the rest of the app expects. */
+export function kanjiToSubject(row: KanjiRow): WkSubject {
+  return {
+    id: row.id,
+    object: 'kanji',
+    data: {
+      level: row.level,
+      characters: row.characters,
+      slug: row.characters,
+      meanings: row.meanings,
+      readings: row.readings,
+      lesson_position: row.lessonPosition,
+      amalgamation_subject_ids: row.amalgamationSubjectIds,
+    },
   }
 }
 
-function saveCache(catalog: Catalog) {
-  if (!import.meta.client) return
-  localStorage.setItem(CACHE_KEY, JSON.stringify(catalog))
+export function vocabToSubject(row: VocabRow): WkSubject {
+  return {
+    id: row.id,
+    object: 'vocabulary',
+    data: {
+      level: row.level,
+      characters: null,
+      slug: String(row.id),
+      meanings: [],
+      readings: row.readings,
+    },
+  }
 }
 
 export function useWkCatalog() {
-  const catalog = useState<Catalog | null>('wk-catalog', () => loadCache())
+  const kanjiRows = useState<KanjiRow[]>('wk-kanji-rows', () => [])
+  const vocabById = useState<Record<string, VocabRow>>('wk-vocab-rows', () => ({}))
+  const summary = useState<CatalogSummary>('wk-catalog-summary', () => ({
+    kanjiCount: 0,
+    vocabCount: 0,
+    syncedAt: null,
+  }))
+  const ready = useState('wk-catalog-ready', () => false)
   const syncing = useState('wk-syncing', () => false)
   const syncError = useState<string | null>('wk-sync-error', () => null)
 
-  const kanjiSorted = computed(() => {
-    const list = catalog.value?.kanji ?? []
-    return [...list].sort(
-      (a, b) =>
-        a.data.level - b.data.level ||
-        (a.data.lesson_position ?? 0) - (b.data.lesson_position ?? 0) ||
-        a.id - b.id,
-    )
-  })
+  const catalog = computed(() =>
+    summary.value.syncedAt
+      ? {
+          kanji: kanjiRows.value.map(kanjiToSubject),
+          vocabById: Object.fromEntries(
+            Object.entries(vocabById.value).map(([id, row]) => [id, vocabToSubject(row)]),
+          ),
+          syncedAt: summary.value.syncedAt,
+        }
+      : null,
+  )
+
+  const kanjiSorted = computed(() =>
+    [...kanjiRows.value]
+      .sort(
+        (a, b) =>
+          a.level - b.level || a.lessonPosition - b.lessonPosition || a.id - b.id,
+      )
+      .map(kanjiToSubject),
+  )
 
   const vocabMap = computed(() => {
     const map = new Map<number, WkSubject>()
-    const raw = catalog.value?.vocabById ?? {}
-    for (const [id, subj] of Object.entries(raw)) {
-      map.set(Number(id), subj)
+    for (const [id, row] of Object.entries(vocabById.value)) {
+      map.set(Number(id), vocabToSubject(row))
     }
     return map
   })
 
   function getKanji(id: number): WkSubject | undefined {
-    return catalog.value?.kanji.find((k) => k.id === id)
+    const row = kanjiRows.value.find((k) => k.id === id)
+    return row ? kanjiToSubject(row) : undefined
   }
 
+  async function hydrate() {
+    if (!import.meta.client) return
+    await migrateFromLocalStorage()
+    const db = getDb()
+    const [kanji, vocab, meta] = await Promise.all([
+      db.kanji.toArray(),
+      db.vocab.toArray(),
+      getCatalogMeta(),
+    ])
+    kanjiRows.value = kanji
+    const vmap: Record<string, VocabRow> = {}
+    for (const v of vocab) vmap[String(v.id)] = v
+    vocabById.value = vmap
+    summary.value = {
+      kanjiCount: meta.kanjiCount,
+      vocabCount: vocab.length,
+      syncedAt: meta.syncedAt,
+    }
+    ready.value = true
+  }
+
+  if (import.meta.client && !ready.value) {
+    const booting = useState('wk-catalog-booting', () => false)
+    if (!booting.value) {
+      booting.value = true
+      hydrate().finally(() => {
+        booting.value = false
+      })
+    }
+  }
+
+  /**
+   * Read-only pull from WaniKani API, slim, store in IndexedDB.
+   * Never writes progress or reviews back to WaniKani.
+   */
   async function sync(token: string) {
     if (!token) {
       syncError.value = 'Add your WaniKani API token in Settings.'
@@ -88,7 +165,7 @@ export function useWkCatalog() {
     syncing.value = true
     syncError.value = null
     try {
-      const [kanji, vocabulary] = await Promise.all([
+      const [kanjiRaw, vocabularyRaw] = await Promise.all([
         fetchCollection(token, 'subjects', {
           types: 'kanji',
           hidden: 'false',
@@ -99,38 +176,58 @@ export function useWkCatalog() {
         }),
       ])
 
-      const vocabById: Record<string, WkSubject> = {}
-      for (const v of vocabulary) {
-        vocabById[String(v.id)] = v
-      }
+      const kanji = kanjiRaw
+        .map(slimKanji)
+        .filter((k): k is NonNullable<typeof k> => k != null)
+      const vocab = vocabularyRaw
+        .map(slimVocab)
+        .filter((v): v is NonNullable<typeof v> => v != null)
 
-      const next: Catalog = {
-        kanji: kanji.filter((k) => k.data.characters && !k.data.hidden_at),
-        vocabById,
-        syncedAt: new Date().toISOString(),
+      const syncedAt = new Date().toISOString()
+      const db = getDb()
+      await db.transaction('rw', db.kanji, db.vocab, db.meta, async () => {
+        await db.kanji.clear()
+        await db.vocab.clear()
+        await db.kanji.bulkPut(kanji)
+        await db.vocab.bulkPut(vocab)
+        await db.meta.put({ key: 'catalogSyncedAt', value: syncedAt })
+      })
+
+      // Drop any leftover localStorage catalog from older builds
+      localStorage.removeItem('wk-write:catalog')
+
+      kanjiRows.value = kanji
+      const vmap: Record<string, VocabRow> = {}
+      for (const v of vocab) vmap[String(v.id)] = v
+      vocabById.value = vmap
+      summary.value = {
+        kanjiCount: kanji.length,
+        vocabCount: vocab.length,
+        syncedAt,
       }
-      catalog.value = next
-      saveCache(next)
+      ready.value = true
     } catch (e) {
-      syncError.value = e instanceof Error ? e.message : String(e)
+      const msg = e instanceof Error ? e.message : String(e)
+      syncError.value =
+        msg.includes('QuotaExceeded') || msg.includes('quota')
+          ? 'Browser storage quota exceeded while saving the catalog locally (not a WaniKani write). Try re-syncing after this update uses IndexedDB.'
+          : msg
       throw e
     } finally {
       syncing.value = false
     }
   }
 
-  function reloadFromStorage() {
-    catalog.value = loadCache()
-  }
-
   return {
     catalog,
+    summary,
     kanjiSorted,
     vocabMap,
     syncing,
     syncError,
+    ready,
     getKanji,
     sync,
-    reloadFromStorage,
+    hydrate,
   }
 }

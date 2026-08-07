@@ -1,6 +1,5 @@
 import type { AppSettings } from '~/utils/types'
-
-const STORAGE_KEY = 'wk-write:settings'
+import { getDb, loadSettings, migrateFromLocalStorage, saveSettings } from '~/utils/db'
 
 const defaults: AppSettings = {
   token: '',
@@ -8,33 +7,39 @@ const defaults: AppSettings = {
   lastSyncAt: null,
 }
 
-function load(): AppSettings {
-  if (!import.meta.client) return { ...defaults }
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { ...defaults }
-    return { ...defaults, ...JSON.parse(raw) }
-  } catch {
-    return { ...defaults }
-  }
-}
-
-function save(settings: AppSettings) {
-  if (!import.meta.client) return
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
-}
-
 export function useSettings() {
-  const settings = useState<AppSettings>('settings', () => load())
+  const settings = useState<AppSettings>('settings', () => ({ ...defaults }))
+  const ready = useState('settings-ready', () => false)
 
-  function update(partial: Partial<AppSettings>) {
+  async function init() {
+    if (!import.meta.client) return
+    await migrateFromLocalStorage()
+    settings.value = await loadSettings()
+    ready.value = true
+  }
+
+  async function update(partial: Partial<AppSettings>) {
     settings.value = { ...settings.value, ...partial }
-    save(settings.value)
+    if (import.meta.client) {
+      await saveSettings(settings.value)
+    }
   }
 
-  function reload() {
-    settings.value = load()
+  async function reload() {
+    if (!import.meta.client) return
+    settings.value = await loadSettings()
   }
 
-  return { settings, update, reload }
+  if (import.meta.client && !ready.value) {
+    // Fire once per app load
+    const booting = useState('settings-booting', () => false)
+    if (!booting.value) {
+      booting.value = true
+      init().finally(() => {
+        booting.value = false
+      })
+    }
+  }
+
+  return { settings, ready, update, reload, init }
 }

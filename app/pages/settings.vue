@@ -1,15 +1,33 @@
 <script setup lang="ts">
-const { settings, update } = useSettings()
-const { catalog, syncing, syncError, sync } = useWkCatalog()
+const { settings, ready: settingsReady, update } = useSettings()
+const { summary, syncing, syncError, sync } = useWkCatalog()
 const db = useWritingDb()
 
-const tokenInput = ref(settings.value.token)
-const newPer = ref(settings.value.newPerSession)
+const tokenInput = ref('')
+const newPer = ref(10)
 const message = ref('')
 const importText = ref('')
 
-function save() {
-  update({
+watch(
+  settingsReady,
+  (ok) => {
+    if (ok) {
+      tokenInput.value = settings.value.token
+      newPer.value = settings.value.newPerSession
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => settings.value.token,
+  (t) => {
+    if (t && !tokenInput.value) tokenInput.value = t
+  },
+)
+
+async function save() {
+  await update({
     token: tokenInput.value.trim(),
     newPerSession: Math.max(1, Math.min(50, Number(newPer.value) || 10)),
   })
@@ -17,11 +35,11 @@ function save() {
 }
 
 async function syncNow() {
-  save()
+  await save()
   try {
     await sync(settings.value.token)
-    update({ lastSyncAt: new Date().toISOString() })
-    message.value = `Synced ${catalog.value?.kanji.length ?? 0} kanji.`
+    await update({ lastSyncAt: new Date().toISOString() })
+    message.value = `Synced ${summary.value.kanjiCount} kanji + ${summary.value.vocabCount} vocab into IndexedDB.`
   } catch {
     message.value = syncError.value || 'Sync failed'
   }
@@ -37,9 +55,9 @@ function downloadBackup() {
   URL.revokeObjectURL(url)
 }
 
-function doImport() {
+async function doImport() {
   try {
-    db.importJson(importText.value)
+    await db.importJson(importText.value)
     message.value = 'Progress imported.'
     importText.value = ''
   } catch (e) {
@@ -47,9 +65,9 @@ function doImport() {
   }
 }
 
-function resetProgress() {
+async function resetProgress() {
   if (!confirm('Delete all local writing progress on this device?')) return
-  db.resetAll()
+  await db.resetAll()
   message.value = 'Progress cleared.'
 }
 </script>
@@ -70,15 +88,15 @@ function resetProgress() {
           WaniKani API token
           <input
             v-model="tokenInput"
-            type="password"
+            type="text"
             autocomplete="off"
             spellcheck="false"
             placeholder="Bearer token from WK settings"
           />
         </label>
         <p class="muted" style="margin: 0; font-size: 0.85rem">
-          Create a token at wanikani.com → Settings → API Tokens. Stored only in this
-          browser’s localStorage.
+          Create a token at wanikani.com → Settings → API Tokens. Stored in IndexedDB on
+          this device. Sync is <strong>read-only</strong> (GET subjects only).
         </p>
 
         <label class="field">
@@ -94,12 +112,18 @@ function resetProgress() {
         </div>
         <p v-if="message" class="muted" style="margin: 0">{{ message }}</p>
         <p v-if="syncError" style="color: var(--danger); margin: 0">{{ syncError }}</p>
+        <p v-if="summary.kanjiCount" class="muted" style="margin: 0; font-size: 0.85rem">
+          DB: {{ summary.kanjiCount }} kanji, {{ summary.vocabCount }} vocab
+          <template v-if="summary.syncedAt">
+            ({{ new Date(summary.syncedAt).toLocaleString() }})
+          </template>
+        </p>
       </div>
 
       <div class="card stack">
         <h2>Progress backup</h2>
         <p class="muted" style="margin: 0">
-          Writing SRS lives in this browser only. Export before clearing data or
+          Writing SRS lives in IndexedDB on this browser. Export before clearing data or
           switching devices.
         </p>
         <div class="row">
@@ -113,7 +137,12 @@ function resetProgress() {
           <textarea
             v-model="importText"
             rows="4"
-            style="font: inherit; padding: 0.5rem; border-radius: 10px; border: 1px solid var(--border)"
+            style="
+              font: inherit;
+              padding: 0.5rem;
+              border-radius: 10px;
+              border: 1px solid var(--border);
+            "
             placeholder="Paste backup JSON"
           />
         </label>

@@ -1,31 +1,34 @@
 import type { WritingAssignment } from '~/utils/types'
 import { applyGrade, type Grade } from '~/utils/srs'
-
-const STORAGE_KEY = 'wk-write:assignments'
-
-function loadAll(): Record<string, WritingAssignment> {
-  if (!import.meta.client) return {}
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
-
-function persist(map: Record<string, WritingAssignment>) {
-  if (!import.meta.client) return
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
-}
+import { getDb, migrateFromLocalStorage } from '~/utils/db'
 
 export function useWritingDb() {
   const assignments = useState<Record<string, WritingAssignment>>(
     'writing-assignments',
-    () => loadAll(),
+    () => ({}),
   )
+  const ready = useState('writing-db-ready', () => false)
 
-  function reload() {
-    assignments.value = loadAll()
+  async function hydrate() {
+    if (!import.meta.client) return
+    await migrateFromLocalStorage()
+    const rows = await getDb().assignments.toArray()
+    const map: Record<string, WritingAssignment> = {}
+    for (const row of rows) {
+      map[String(row.subjectId)] = row
+    }
+    assignments.value = map
+    ready.value = true
+  }
+
+  if (import.meta.client && !ready.value) {
+    const booting = useState('writing-db-booting', () => false)
+    if (!booting.value) {
+      booting.value = true
+      hydrate().finally(() => {
+        booting.value = false
+      })
+    }
   }
 
   function get(subjectId: number): WritingAssignment | undefined {
@@ -36,18 +39,20 @@ export function useWritingDb() {
     return Object.values(assignments.value)
   }
 
-  function upsert(a: WritingAssignment) {
+  async function upsert(a: WritingAssignment) {
     assignments.value = {
       ...assignments.value,
       [String(a.subjectId)]: a,
     }
-    persist(assignments.value)
+    if (import.meta.client) {
+      await getDb().assignments.put(a)
+    }
   }
 
-  function ensure(
+  async function ensure(
     subjectId: number,
     meta: { characters: string; level: number; lessonPosition: number },
-  ): WritingAssignment {
+  ): Promise<WritingAssignment> {
     const existing = get(subjectId)
     if (existing) return existing
     const now = new Date().toISOString()
@@ -64,18 +69,17 @@ export function useWritingDb() {
       incorrectCount: 0,
       updatedAt: now,
     }
-    upsert(created)
+    await upsert(created)
     return created
   }
 
-  function startLesson(subjectId: number) {
+  async function startLesson(subjectId: number) {
     const a = get(subjectId)
     if (!a) return
     if (a.startedAt) return
     const now = new Date().toISOString()
-    upsert({
+    await upsert({
       ...a,
-      // Enter Apprentice 1 after lesson; immediate practice card grades from here.
       srsStage: 1,
       startedAt: now,
       availableAt: now,
@@ -83,13 +87,13 @@ export function useWritingDb() {
     })
   }
 
-  function grade(subjectId: number, g: Grade) {
+  async function grade(subjectId: number, g: Grade) {
     const a = get(subjectId)
     if (!a) return
     const current = a.srsStage < 1 ? 1 : a.srsStage
     const { stage, availableAt } = applyGrade(current, g)
     const now = new Date().toISOString()
-    upsert({
+    await upsert({
       ...a,
       srsStage: stage,
       startedAt: a.startedAt ?? now,
@@ -119,29 +123,41 @@ export function useWritingDb() {
 
   function exportJson(): string {
     return JSON.stringify(
-      { version: 1, exportedAt: new Date().toISOString(), assignments: assignments.value },
+      {
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        assignments: assignments.value,
+      },
       null,
       2,
     )
   }
 
-  function importJson(raw: string) {
+  async function importJson(raw: string) {
     const data = JSON.parse(raw)
     if (!data.assignments || typeof data.assignments !== 'object') {
       throw new Error('Invalid backup file')
     }
+    const rows = Object.values(data.assignments as Record<string, WritingAssignment>)
     assignments.value = data.assignments
-    persist(assignments.value)
+    if (import.meta.client) {
+      const db = getDb()
+      await db.assignments.clear()
+      if (rows.length) await db.assignments.bulkPut(rows)
+    }
   }
 
-  function resetAll() {
+  async function resetAll() {
     assignments.value = {}
-    persist(assignments.value)
+    if (import.meta.client) {
+      await getDb().assignments.clear()
+    }
   }
 
   return {
     assignments,
-    reload,
+    ready,
+    hydrate,
     get,
     list,
     ensure,

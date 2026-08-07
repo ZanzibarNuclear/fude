@@ -3,8 +3,16 @@ import { buildClue, primaryMeanings } from '~/utils/clues'
 import { stageName, type Grade } from '~/utils/srs'
 import type { SessionCard, WritingClue } from '~/utils/types'
 
-const { settings } = useSettings()
-const { catalog, kanjiSorted, vocabMap, getKanji, sync, syncing } = useWkCatalog()
+const { settings, ready: settingsReady } = useSettings()
+const {
+  summary,
+  kanjiSorted,
+  vocabMap,
+  getKanji,
+  sync,
+  syncing,
+  ready: catalogReady,
+} = useWkCatalog()
 const db = useWritingDb()
 
 const queue = ref<SessionCard[]>([])
@@ -41,7 +49,7 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
-function buildQueue() {
+async function buildQueue() {
   const started = db.startedIds()
   const due = shuffle(db.reviewsDue())
   const cards: SessionCard[] = due.map((a) => ({
@@ -55,7 +63,7 @@ function buildQueue() {
     if (added >= newLimit) break
     if (started.has(k.id)) continue
     if (!k.data.characters) continue
-    db.ensure(k.id, {
+    await db.ensure(k.id, {
       characters: k.data.characters,
       level: k.data.level,
       lessonPosition: k.data.lesson_position ?? 0,
@@ -68,7 +76,7 @@ function buildQueue() {
   return cards
 }
 
-function showCard() {
+async function showCard() {
   const c = current.value
   if (!c) {
     phase.value = 'done'
@@ -76,56 +84,64 @@ function showCard() {
   }
   if (c.kind === 'lesson') {
     phase.value = 'lesson'
-    db.startLesson(c.subjectId)
+    await db.startLesson(c.subjectId)
   } else {
     phase.value = 'prompt'
   }
 }
 
-function finishLesson() {
+async function finishLesson() {
   sessionStats.value.lessons++
-  // Move to practice card (next in queue) or advance
   index.value++
-  showCard()
+  await showCard()
 }
 
 function reveal() {
   phase.value = 'reveal'
 }
 
-function grade(g: Grade) {
+async function grade(g: Grade) {
   if (!current.value) return
-  db.grade(current.value.subjectId, g)
+  await db.grade(current.value.subjectId, g)
   if (g === 'good') sessionStats.value.good++
   else if (g === 'hard') sessionStats.value.hard++
   else sessionStats.value.again++
 
   index.value++
-  showCard()
+  await showCard()
 }
 
 async function init() {
   error.value = ''
+  ready.value = false
+
+  // Wait briefly for plugin hydration
+  for (let i = 0; i < 50 && (!settingsReady.value || !catalogReady.value || !db.ready.value); i++) {
+    await new Promise((r) => setTimeout(r, 50))
+  }
+
   if (!settings.value.token) {
     error.value = 'Set your API token in Settings first.'
+    ready.value = true
     return
   }
-  if (!catalog.value) {
+  if (!summary.value.kanjiCount) {
     try {
       await sync(settings.value.token)
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to sync catalog'
+      ready.value = true
       return
     }
   }
 
-  queue.value = buildQueue()
+  queue.value = await buildQueue()
   index.value = 0
   sessionStats.value = { good: 0, hard: 0, again: 0, lessons: 0 }
   if (!queue.value.length) {
     phase.value = 'done'
   } else {
-    showCard()
+    await showCard()
   }
   ready.value = true
 }
@@ -143,7 +159,7 @@ onMounted(() => {
       <NuxtLink to="/">Exit</NuxtLink>
     </nav>
 
-    <div v-if="syncing && !ready" class="card">Syncing catalog…</div>
+    <div v-if="syncing && !ready" class="card">Syncing catalog into IndexedDB…</div>
     <div v-else-if="error" class="card">
       <p>{{ error }}</p>
       <NuxtLink to="/settings" class="btn">Settings</NuxtLink>
@@ -164,7 +180,6 @@ onMounted(() => {
     </template>
 
     <template v-else-if="ready && current && kanji && clue">
-      <!-- LESSON -->
       <div v-if="phase === 'lesson'" class="card stack">
         <p class="muted" style="margin: 0; text-align: center">
           Lesson · L{{ kanji.data.level }}
@@ -173,12 +188,16 @@ onMounted(() => {
         <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
         <PromptCard :clue="clue" />
         <StrokeOrderDiagram :character="characters" />
-        <button type="button" class="btn btn-primary btn-lg" style="align-self: center" @click="finishLesson">
+        <button
+          type="button"
+          class="btn btn-primary btn-lg"
+          style="align-self: center"
+          @click="finishLesson"
+        >
           Got it — practice next
         </button>
       </div>
 
-      <!-- PROMPT -->
       <div v-else-if="phase === 'prompt'" class="card stack">
         <p class="muted" style="margin: 0; text-align: center">
           {{ current.kind === 'review' ? 'Review' : 'Practice' }}
@@ -198,7 +217,6 @@ onMounted(() => {
         </button>
       </div>
 
-      <!-- REVEAL -->
       <div v-else-if="phase === 'reveal'" class="card stack">
         <div class="glyph">{{ characters }}</div>
         <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>

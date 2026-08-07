@@ -1,6 +1,7 @@
 <script setup lang="ts">
-const { settings } = useSettings()
-const { catalog, kanjiSorted, syncing, syncError, sync } = useWkCatalog()
+const { settings, ready: settingsReady } = useSettings()
+const { catalog, summary, kanjiSorted, syncing, syncError, sync, ready: catalogReady } =
+  useWkCatalog()
 const db = useWritingDb()
 
 const reviewsDue = computed(() => db.reviewsDue())
@@ -18,10 +19,12 @@ const nextNew = computed(() => {
   return k ? `L${k.data.level} ${k.data.characters}` : '—'
 })
 
+const hasCatalog = computed(() => (summary.value.kanjiCount ?? 0) > 0)
+
 const canSession = computed(
   () =>
     Boolean(settings.value.token) &&
-    Boolean(catalog.value) &&
+    hasCatalog.value &&
     (reviewsDue.value.length > 0 || remainingNew.value > 0),
 )
 
@@ -29,11 +32,15 @@ async function doSync() {
   await sync(settings.value.token)
 }
 
-onMounted(() => {
-  if (settings.value.token && !catalog.value) {
-    doSync().catch(() => {})
-  }
-})
+watch(
+  [settingsReady, catalogReady, () => settings.value.token],
+  ([sReady, cReady, token]) => {
+    if (sReady && cReady && token && !hasCatalog.value && !syncing.value) {
+      doSync().catch(() => {})
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -86,10 +93,12 @@ onMounted(() => {
 
         <div class="card stack">
           <p class="muted" style="margin: 0">
-            Catalog:
-            <template v-if="catalog">
-              {{ catalog.kanji.length }} kanji · synced
-              {{ new Date(catalog.syncedAt).toLocaleString() }}
+            Catalog (IndexedDB):
+            <template v-if="hasCatalog">
+              {{ summary.kanjiCount }} kanji · {{ summary.vocabCount }} vocab
+              <template v-if="summary.syncedAt">
+                · synced {{ new Date(summary.syncedAt).toLocaleString() }}
+              </template>
             </template>
             <template v-else>not loaded</template>
           </p>
@@ -112,11 +121,15 @@ onMounted(() => {
               :disabled="syncing || !settings.token"
               @click="doSync"
             >
-              {{ syncing ? 'Syncing…' : catalog ? 'Re-sync catalog' : 'Sync catalog' }}
+              {{ syncing ? 'Syncing…' : hasCatalog ? 'Re-sync catalog' : 'Sync catalog' }}
             </button>
           </div>
-          <p v-if="!canSession && catalog" class="muted" style="margin: 0">
+          <p v-if="!canSession && hasCatalog" class="muted" style="margin: 0">
             Nothing due and no new kanji left in the catalog.
+          </p>
+          <p class="muted" style="margin: 0; font-size: 0.85rem">
+            Sync only <strong>reads</strong> from WaniKani. Catalog and writing progress
+            stay in this browser’s IndexedDB — nothing is written back to WK.
           </p>
         </div>
       </div>
