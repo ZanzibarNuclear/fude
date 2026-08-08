@@ -1,4 +1,6 @@
-# wanikani-assist / 書き方練習
+# 筆 / 書き方練習
+
+Fude for kanji writing practice.
 
 Personal tools around [WaniKani](https://www.wanikani.com/):
 
@@ -20,12 +22,12 @@ Open the app → **Settings** → paste your WaniKani API token → **Save & syn
 1. Reviews due (local SRS), then up to **10 new** kanji (configurable).
 2. **Lesson:** see character + readings/vocab clues + stroke order.
 3. **Practice/Review clue (no English, no kanji glyphs):**
-   - 音読み / 訓読み in hiragana  
-   - ことば — a few vocab **readings** in hiragana only  
+   - 音読み / 訓読み in hiragana
+   - ことば — a few vocab **readings** in hiragana only
 4. Write on **paper** with a pencil.
 5. **Reveal** → character + stroke order → self-grade Again / Hard / Good.
 
-Progress and catalog are stored in **Neon Postgres** (`DATABASE_URL`). Sync still only *reads* from WaniKani.
+Progress and catalog are stored in **Neon Postgres** (`DATABASE_URL`). Sync still only _reads_ from WaniKani.
 
 ### Attribution
 
