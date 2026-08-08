@@ -6,6 +6,7 @@ import type { CardKind, SessionCard, WritingClue } from '~/utils/types'
 useHead({ title: '書き方練習' })
 
 const route = useRoute()
+const router = useRouter()
 const { settings, ready: settingsReady } = useSettings()
 const {
   summary,
@@ -26,12 +27,21 @@ const mode = computed<CardKind>(() => {
 
 const queue = ref<SessionCard[]>([])
 const index = ref(0)
-/** lesson only for kind=new; then prompt → reveal for write/grade */
-const phase = ref<'lesson' | 'prompt' | 'reveal' | 'done'>('prompt')
+/**
+ * new: lesson → practice (workbook, no grade)
+ * review: prompt → reveal (clue + grade)
+ */
+const phase = ref<'lesson' | 'practice' | 'prompt' | 'reveal' | 'done'>('prompt')
 const ready = ref(false)
 const error = ref('')
 const sessionStats = ref({ good: 0, hard: 0, again: 0, lessons: 0 })
 const padStrokeCount = ref(0)
+const advancing = ref(false)
+const workbookRef = ref<{ clearAll: () => void } | null>(null)
+
+function clearWorkbook() {
+  workbookRef.value?.clearAll()
+}
 
 const current = computed(() => queue.value[index.value] ?? null)
 const kanji = computed(() =>
@@ -47,12 +57,19 @@ const assignment = computed(() =>
   current.value ? db.get(current.value.subjectId) : undefined,
 )
 
-/** Stable across prompt→reveal so drawing is not wiped. */
+/** Stable across a card so drawing is not wiped mid-card. */
 const padKey = computed(
   () => `${current.value?.subjectId ?? ''}-${index.value}`,
 )
 
-const isWritePhase = computed(() => phase.value === 'prompt' || phase.value === 'reveal')
+const isReviewWrite = computed(
+  () => mode.value === 'review' && (phase.value === 'prompt' || phase.value === 'reveal'),
+)
+
+/** Wider layout for workbook practice (and new-mode lessons). */
+const widePage = computed(
+  () => mode.value === 'new' && (phase.value === 'practice' || phase.value === 'lesson'),
+)
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr]
@@ -71,7 +88,7 @@ async function buildQueue(): Promise<SessionCard[]> {
     }))
   }
 
-  // New kanji only — full remaining queue; exit whenever you want.
+  // New kanji only — full remaining queue; quit whenever you want.
   const started = db.startedIds()
   return kanjiSorted.value
     .filter((k) => !started.has(k.id) && k.data.characters)
@@ -85,8 +102,8 @@ async function showCard() {
     phase.value = 'done'
     return
   }
-  // Do not enroll in SRS until the first graded practice (see grade()).
-  // Exiting mid-lesson leaves the item as "new", not "in progress".
+  // Do not enroll in SRS until practice is completed (Next / Finish).
+  // Quit mid-lesson or mid-practice leaves the item as "new".
   if (c.kind === 'new') {
     const k = getKanji(c.subjectId)
     if (k?.data.characters) {
@@ -102,10 +119,46 @@ async function showCard() {
   }
 }
 
-async function finishLesson() {
-  sessionStats.value.lessons++
+/** Lesson → workbook practice (still not enrolled). */
+function goToPractice() {
   padStrokeCount.value = 0
-  phase.value = 'prompt'
+  phase.value = 'practice'
+}
+
+/**
+ * Mark this new kanji learned: enroll at Apprentice 1, due now for Reviews.
+ * Does not advance SRS further — first review is the first real grade.
+ * Quit before this leaves the item as new.
+ */
+async function completeLessonPractice() {
+  if (!current.value) return
+  await db.grade(current.value.subjectId, 'good')
+  sessionStats.value.lessons++
+}
+
+/** Next kanji in the learn queue (completes current). */
+async function practiceNext() {
+  if (advancing.value || !current.value) return
+  advancing.value = true
+  try {
+    await completeLessonPractice()
+    index.value++
+    await showCard()
+  } finally {
+    advancing.value = false
+  }
+}
+
+/** Complete current kanji and end the learn session → home. */
+async function practiceFinish() {
+  if (advancing.value || !current.value) return
+  advancing.value = true
+  try {
+    await completeLessonPractice()
+    await router.push('/')
+  } finally {
+    advancing.value = false
+  }
 }
 
 function reveal() {
@@ -113,8 +166,8 @@ function reveal() {
 }
 
 /**
- * Self-grade. First grade after a lesson enrolls at Apprentice 1 and is due
- * immediately (reinforce in Reviews right away). Later grades use normal SRS.
+ * Self-grade (reviews only). First grade after a lesson enrolls at Apprentice 1
+ * and is due immediately. Later grades use normal SRS.
  */
 async function grade(g: Grade) {
   if (!current.value) return
@@ -174,10 +227,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page" :class="{ 'page-wide': widePage }">
     <nav class="nav">
       <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
-      <NuxtLink to="/" class="nav-exit">Exit</NuxtLink>
+      <NuxtLink to="/" class="nav-quit">Quit</NuxtLink>
     </nav>
 
     <div v-if="syncing && !ready" class="card">Syncing catalog into Neon…</div>
@@ -192,9 +245,13 @@ onMounted(() => {
           {{ mode === 'review' ? 'Reviews complete' : 'New kanji complete' }}
         </h1>
         <p class="muted">
-          Good {{ sessionStats.good }} · Meh {{ sessionStats.hard }} · Repeat
-          {{ sessionStats.again }}
-          <template v-if="mode === 'new'"> · Lessons {{ sessionStats.lessons }}</template>
+          <template v-if="mode === 'review'">
+            Good {{ sessionStats.good }} · Meh {{ sessionStats.hard }} · Repeat
+            {{ sessionStats.again }}
+          </template>
+          <template v-else>
+            Practiced {{ sessionStats.lessons }} kanji
+          </template>
         </p>
         <p v-if="mode === 'new'" class="muted done-note">
           Just-learned items are due for review now — open
@@ -222,11 +279,12 @@ onMounted(() => {
       </div>
     </template>
 
-    <template v-else-if="ready && current && kanji && clue">
+    <template v-else-if="ready && current && kanji && (clue || mode === 'new')">
+      <!-- Lesson: glyph, meanings, readings, stroke order + single trace -->
       <div v-if="phase === 'lesson'" class="card stack tight">
         <div class="glyph">{{ characters }}</div>
         <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
-        <PromptCard :clue="clue" />
+        <PromptCard v-if="clue" :clue="clue" />
         <div class="lesson-trace">
           <div class="lesson-trace-col">
             <p class="lesson-trace-label">Stroke order</p>
@@ -243,23 +301,67 @@ onMounted(() => {
           </div>
         </div>
         <div class="row lesson-actions">
-          <button type="button" class="btn btn-primary btn-lg" @click="finishLesson">
+          <button type="button" class="btn btn-primary btn-lg" @click="goToPractice">
             Practice
           </button>
-          <NuxtLink to="/" class="btn btn-again btn-lg lesson-end">End</NuxtLink>
+          <NuxtLink to="/" class="btn btn-again btn-lg lesson-quit">Quit</NuxtLink>
         </div>
       </div>
 
-      <div v-else-if="isWritePhase" class="card stack tight">
+      <!-- New-kanji practice: workbook, no readings, no grade -->
+      <div v-else-if="phase === 'practice'" class="card stack tight practice-card">
+        <div class="practice-head">
+          <p class="meta">
+            Practice · L{{ kanji.data.level }}
+            <template v-if="queue.length > 1">
+              · {{ index + 1 }}/{{ queue.length }}
+            </template>
+          </p>
+          <div class="practice-glyph">{{ characters }}</div>
+        </div>
+        <PracticeWorkbook
+          ref="workbookRef"
+          :character="characters"
+          :reset-key="padKey"
+        />
+        <div class="row practice-actions">
+          <button type="button" class="btn btn-lg" :disabled="advancing" @click="clearWorkbook">
+            Clear
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-lg"
+            :disabled="advancing"
+            @click="practiceNext"
+          >
+            Next
+          </button>
+          <button
+            type="button"
+            class="btn btn-lg"
+            :disabled="advancing"
+            @click="practiceFinish"
+          >
+            Finish
+          </button>
+        </div>
+        <p class="tip-muted">
+          Clear wipes the squares for another round. Next learns this kanji and continues.
+          Finish learns it and returns home. Quit leaves it unlearned.
+        </p>
+      </div>
+
+      <!-- Review: clue → write → reveal → grade -->
+      <div v-else-if="isReviewWrite" class="card stack tight">
         <p class="meta">
-          {{ current.kind === 'review' ? 'Review' : 'Practice' }}
+          Review
           <template v-if="assignment && assignment.srsStage >= 1">
             · {{ stageName(assignment.srsStage) }}
           </template>
           · L{{ kanji.data.level }}
         </p>
 
-        <PromptCard v-if="phase === 'prompt'" :clue="clue" />
+        <PromptCard v-if="phase === 'prompt' && clue" :clue="clue" />
 
         <DrawingPad
           :reset-key="padKey"
@@ -304,6 +406,12 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.page-wide {
+  max-width: none;
+  width: 80%;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
 .stack.tight {
   gap: 0.65rem;
 }
@@ -318,6 +426,19 @@ onMounted(() => {
   line-height: 1.05;
   text-align: center;
   font-weight: 500;
+}
+.practice-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+}
+.practice-glyph {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.1;
+  text-align: center;
+  font-weight: 500;
+  margin: 0;
 }
 .meanings {
   text-align: center;
@@ -342,9 +463,23 @@ onMounted(() => {
   justify-content: center;
   margin-top: 0.15rem;
 }
-.lesson-actions {
+.lesson-actions,
+.practice-actions {
   justify-content: center;
   margin-top: 0.25rem;
+}
+.practice-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0.35rem -0.25rem 0;
+  padding: 0.55rem 0.5rem 0.35rem;
+  background: linear-gradient(
+    to top,
+    var(--card, #fff) 70%,
+    rgb(255 255 255 / 92%)
+  );
+  border-top: 1px solid var(--border, #e6e2dc);
 }
 .lesson-trace {
   display: flex;
@@ -369,13 +504,13 @@ onMounted(() => {
   color: var(--muted);
   letter-spacing: 0.02em;
 }
-.lesson-end {
+.lesson-quit {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.nav-exit {
+.nav-quit {
   margin-left: auto;
 }
 .done-note {
@@ -383,5 +518,22 @@ onMounted(() => {
   font-size: 0.9rem;
   max-width: 22rem;
   margin-inline: auto;
+}
+.practice-card {
+  width: 100%;
+}
+.tip-muted {
+  margin: 0;
+  text-align: center;
+  font-size: 0.72rem;
+  color: #999;
+  max-width: 28rem;
+  margin-inline: auto;
+}
+@media (max-width: 640px) {
+  .page-wide {
+    width: 100%;
+    padding-inline: 0.65rem;
+  }
 }
 </style>

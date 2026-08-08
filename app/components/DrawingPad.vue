@@ -18,8 +18,10 @@ const props = withDefaults(
     ghostCharacter?: string
     /** Override the small tip under the toolbar. */
     tip?: string
+    /** Cell mode: no toolbar/tip; fills parent width. */
+    compact?: boolean
   }>(),
-  { size: 280, readonly: false },
+  { size: 280, readonly: false, compact: false },
 )
 
 const emit = defineEmits<{
@@ -179,7 +181,8 @@ function redraw(includeCurrent = false) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.strokeStyle = '#1c1b19'
-  ctx.lineWidth = 3
+  // Scale ink thickness with pad size (workbook cells are smaller).
+  ctx.lineWidth = Math.max(1.5, Math.min(3, css / 80))
 
   const all = includeCurrent && current.length ? [...strokes.value, current] : strokes.value
   for (const stroke of all) {
@@ -254,11 +257,18 @@ defineExpose({ clear, undo, strokeCount, strokes })
 </script>
 
 <template>
-  <div class="pad" :class="{ 'is-readonly': readonly, 'has-ghost': showGhost }">
-    <p v-if="readonly" class="pad-label">Your writing</p>
+  <div
+    class="pad"
+    :class="{
+      'is-readonly': readonly,
+      'has-ghost': showGhost,
+      'is-compact': compact,
+    }"
+  >
+    <p v-if="readonly && !compact" class="pad-label">Your writing</p>
     <div
       class="surface"
-      :style="{ width: `${size}px` }"
+      :style="compact ? undefined : { width: `${size}px` }"
     >
       <div
         v-show="showGhost"
@@ -277,7 +287,7 @@ defineExpose({ clear, undo, strokeCount, strokes })
         @pointercancel="onPointerUp"
       />
     </div>
-    <div v-if="!readonly" class="toolbar">
+    <div v-if="!readonly && !compact" class="toolbar">
       <span class="muted">{{ strokeCount }} stroke{{ strokeCount === 1 ? '' : 's' }}</span>
       <button type="button" class="btn btn-ghost" :disabled="!strokeCount" @click="undo">
         Undo
@@ -286,10 +296,12 @@ defineExpose({ clear, undo, strokeCount, strokes })
         Clear
       </button>
     </div>
-    <p v-if="!readonly" class="tip">
+    <p v-if="!readonly && !compact" class="tip">
       {{ tip || (showGhost ? 'Trace over the ghost.' : 'Optional — stylus or finger. Paper is fine too.') }}
     </p>
-    <p v-else-if="!strokeCount" class="tip">No drawing this time (paper is fine).</p>
+    <p v-else-if="readonly && !compact && !strokeCount" class="tip">
+      No drawing this time (paper is fine).
+    </p>
   </div>
 </template>
 
@@ -299,6 +311,20 @@ defineExpose({ clear, undo, strokeCount, strokes })
   flex-direction: column;
   align-items: center;
   gap: 0.4rem;
+}
+.pad.is-compact {
+  gap: 0;
+  width: 100%;
+}
+.pad.is-compact .surface {
+  width: 100%;
+  border-radius: 6px;
+}
+.pad.is-compact .ghost {
+  padding: 3px;
+}
+.pad.is-compact .canvas {
+  border-radius: 6px;
 }
 .pad-label {
   margin: 0;
