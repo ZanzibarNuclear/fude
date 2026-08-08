@@ -185,13 +185,21 @@ watch(
 </template>
 
 <style scoped>
+.stroke {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
 .stroke-host {
   width: min(220px, 100%);
+  aspect-ratio: 1;
   margin: 0 auto;
   background: #fafafa;
   border-radius: 10px;
   border: 1px solid #e8e8e8;
   padding: 6px;
+  box-sizing: border-box;
 }
 .stroke-host :deep(.kvg-svg) {
   width: 100%;

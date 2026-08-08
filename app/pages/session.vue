@@ -227,7 +227,21 @@ onMounted(() => {
         <div class="glyph">{{ characters }}</div>
         <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
         <PromptCard :clue="clue" />
-        <StrokeOrderDiagram :character="characters" />
+        <div class="lesson-trace">
+          <div class="lesson-trace-col">
+            <p class="lesson-trace-label">Stroke order</p>
+            <StrokeOrderDiagram :character="characters" />
+          </div>
+          <div class="lesson-trace-col">
+            <p class="lesson-trace-label">Trace</p>
+            <DrawingPad
+              :reset-key="`lesson-${padKey}`"
+              :size="220"
+              :ghost-character="characters"
+              tip="Trace the ghost — match the stroke order."
+            />
+          </div>
+        </div>
         <div class="row lesson-actions">
           <button type="button" class="btn btn-primary btn-lg" @click="finishLesson">
             Practice
@@ -331,6 +345,29 @@ onMounted(() => {
 .lesson-actions {
   justify-content: center;
   margin-top: 0.25rem;
+}
+.lesson-trace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.25rem;
+  justify-content: center;
+  align-items: flex-start;
+}
+.lesson-trace-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+  max-width: 16rem;
+}
+.lesson-trace-label {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
 }
 .lesson-end {
   text-decoration: none;

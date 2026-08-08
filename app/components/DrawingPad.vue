@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { kanjiVgPath } from '~/utils/kanjivg'
+
 export type Point = { x: number; y: number }
 export type Stroke = Point[]
 
@@ -9,6 +11,13 @@ const props = withDefaults(
     size?: number
     /** Show strokes only; no new drawing. */
     readonly?: boolean
+    /**
+     * Optional guide character drawn as a faint full-kanji ghost under the ink
+     * (KanjiVG paths, same feel as stroke-order “before Play”).
+     */
+    ghostCharacter?: string
+    /** Override the small tip under the toolbar. */
+    tip?: string
   }>(),
   { size: 280, readonly: false },
 )
@@ -18,11 +27,13 @@ const emit = defineEmits<{
 }>()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+const ghostHost = ref<HTMLElement | null>(null)
 const strokes = ref<Stroke[]>([])
 const drawing = ref(false)
 let current: Stroke = []
 
 const strokeCount = computed(() => strokes.value.length)
+const showGhost = computed(() => Boolean(props.ghostCharacter?.trim()))
 
 function cssSize() {
   return props.size
@@ -43,12 +54,74 @@ function setupCanvas() {
   redraw()
 }
 
+async function loadGhost() {
+  const host = ghostHost.value
+  if (!host) return
+  host.innerHTML = ''
+
+  const ch = props.ghostCharacter?.trim()
+  if (!ch) return
+
+  const url = kanjiVgPath(ch)
+  if (!url) {
+    // Fallback: plain glyph if KanjiVG path missing
+    host.textContent = ch
+    host.classList.add('is-text-fallback')
+    return
+  }
+
+  host.classList.remove('is-text-fallback')
+  try {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(String(res.status))
+    const text = await res.text()
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+    const src = doc.querySelector('svg')
+    if (!src) throw new Error('no svg')
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const vb = src.getAttribute('viewBox') || '0 0 109 109'
+    svg.setAttribute('viewBox', vb)
+    svg.setAttribute('class', 'ghost-svg')
+    svg.setAttribute('aria-hidden', 'true')
+
+    const strokeGroup = src.querySelector('[id*="StrokePaths"]')
+    const ordered = strokeGroup
+      ? [...strokeGroup.querySelectorAll('path')]
+      : [...src.querySelectorAll('path')].filter((p) => {
+          const id = p.getAttribute('id') || ''
+          return !id.includes('kvg:StrokeNumbers') && p.getAttribute('d')
+        })
+
+    for (const p of ordered) {
+      const np = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      np.setAttribute('d', p.getAttribute('d') || '')
+      np.setAttribute('fill', 'none')
+      np.setAttribute('stroke', '#1a1a1a')
+      np.setAttribute('stroke-width', '3')
+      np.setAttribute('stroke-linecap', 'round')
+      np.setAttribute('stroke-linejoin', 'round')
+      np.style.opacity = '0.14'
+      svg.appendChild(np)
+    }
+
+    host.appendChild(svg)
+  } catch {
+    host.textContent = ch
+    host.classList.add('is-text-fallback')
+  }
+}
+
 function pointerPos(e: PointerEvent): Point {
   const canvas = canvasRef.value!
   const rect = canvas.getBoundingClientRect()
+  const css = cssSize()
+  // Map display pixels → logical canvas size (surface may shrink via max-width).
+  const sx = rect.width > 0 ? css / rect.width : 1
+  const sy = rect.height > 0 ? css / rect.height : 1
   return {
-    x: e.clientX - rect.left,
-    y: e.clientY - rect.top,
+    x: (e.clientX - rect.left) * sx,
+    y: (e.clientY - rect.top) * sy,
   }
 }
 
@@ -89,6 +162,7 @@ function redraw(includeCurrent = false) {
   const css = cssSize()
   ctx.clearRect(0, 0, css, css)
 
+  // Transparent fill so the ghost underlay shows through.
   ctx.strokeStyle = '#e8e4de'
   ctx.lineWidth = 1
   ctx.strokeRect(0.5, 0.5, css - 1, css - 1)
@@ -156,8 +230,19 @@ watch(
   () => nextTick(redraw),
 )
 
+watch(
+  () => props.ghostCharacter,
+  () => nextTick(loadGhost),
+)
+
+watch(
+  () => props.size,
+  () => nextTick(setupCanvas),
+)
+
 onMounted(() => {
   setupCanvas()
+  loadGhost()
   window.addEventListener('resize', setupCanvas)
 })
 
@@ -169,18 +254,29 @@ defineExpose({ clear, undo, strokeCount, strokes })
 </script>
 
 <template>
-  <div class="pad" :class="{ 'is-readonly': readonly }">
+  <div class="pad" :class="{ 'is-readonly': readonly, 'has-ghost': showGhost }">
     <p v-if="readonly" class="pad-label">Your writing</p>
-    <canvas
-      ref="canvasRef"
-      class="canvas"
-      :width="size"
-      :height="size"
-      @pointerdown="onPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
-    />
+    <div
+      class="surface"
+      :style="{ width: `${size}px` }"
+    >
+      <div
+        v-show="showGhost"
+        ref="ghostHost"
+        class="ghost"
+        aria-hidden="true"
+      />
+      <canvas
+        ref="canvasRef"
+        class="canvas"
+        :width="size"
+        :height="size"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      />
+    </div>
     <div v-if="!readonly" class="toolbar">
       <span class="muted">{{ strokeCount }} stroke{{ strokeCount === 1 ? '' : 's' }}</span>
       <button type="button" class="btn btn-ghost" :disabled="!strokeCount" @click="undo">
@@ -190,7 +286,9 @@ defineExpose({ clear, undo, strokeCount, strokes })
         Clear
       </button>
     </div>
-    <p v-if="!readonly" class="tip">Optional — stylus or finger. Paper is fine too.</p>
+    <p v-if="!readonly" class="tip">
+      {{ tip || (showGhost ? 'Trace over the ghost.' : 'Optional — stylus or finger. Paper is fine too.') }}
+    </p>
     <p v-else-if="!strokeCount" class="tip">No drawing this time (paper is fine).</p>
   </div>
 </template>
@@ -208,15 +306,53 @@ defineExpose({ clear, undo, strokeCount, strokes })
   font-weight: 600;
   color: #666;
 }
-.canvas {
-  display: block;
+.surface {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 1;
   background: #fffefb;
   border-radius: 10px;
   border: 1px solid var(--border, #e6e2dc);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 2%);
+  overflow: hidden;
+}
+.ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 0;
+  padding: 6px;
+  box-sizing: border-box;
+}
+.ghost.is-text-fallback {
+  font-size: clamp(4rem, 70%, 7rem);
+  font-weight: 400;
+  color: rgb(28 27 25 / 14%);
+  line-height: 1;
+  user-select: none;
+}
+.ghost :deep(.ghost-svg) {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.canvas {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
   touch-action: none;
   cursor: crosshair;
-  max-width: 100%;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 2%);
 }
 .is-readonly .canvas {
   cursor: default;
