@@ -120,7 +120,7 @@ There is no single mixed queue that forces “reviews first then a cap of N new�
 ## 6. New Kanji flow
 
 ```
-Lesson (see + short trace) → Practice workbook → Next | Finish | Quit
+Lesson (see + short trace) → Practice workbook → Done (enroll + next) | Quit
 ```
 
 ### 6.1 Lesson
@@ -143,34 +143,34 @@ Lesson (see + short trace) → Practice workbook → Next | Finish | Quit
 
 | Region | Content |
 | --- | --- |
-| Header | Practice label, level, optional queue position; glyph for reference |
+| Top | Large glyph for reference only (no level / queue chrome) |
 | Upper left | Stroke order (same size class as lesson) |
 | Upper right | **Trace**: two rows of ghost-backed squares |
-| Below | **Practice**: one row of empty squares spanning content width |
+| Below | **Practice**: two rows × five empty squares |
 | Cell size | ~half the lesson single pad, to reduce scrolling |
 
 | Control | Effect |
 | --- | --- |
-| **Clear** | Wipe ink on **all** squares; stay on page; ghosts remain |
-| **Next** | **Complete** (enroll) → next item’s **lesson** (or session done) |
-| **Finish** | **Complete** (enroll) → **home** |
-| **Quit** | Leave **without** complete; still new |
+| **Done** | **Complete** (enroll) → next item’s **lesson** (or session complete) |
+| **Quit** (nav) | Leave **without** complete; still new |
 
-### 6.3 Enrollment (Next / Finish only)
+### 6.3 Enrollment (**Done** only)
 
 1. Item becomes **enrolled** in local writing SRS.
 2. Stage **Apprentice 1** (first review stage).
 3. **Due immediately** for Reviews (same-day reinforce).
 4. First **review** grade is the first real SRS step after that.
 
-Opening a lesson or drawing without Next/Finish must **not** enroll.
+Opening a lesson or drawing without **Done** must **not** enroll.
 
 ---
 
 ## 7. Review flow
 
 ```
-Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade → next due
+Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade
+  → 正解: next due
+  → 大変 / ダメ: practice workbook → Done (next review or home)
 ```
 
 ### 7.1 Prompt
@@ -192,7 +192,14 @@ Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade → n
 | Stroke order | Compare to writing |
 | Self-grade | **正解** / **大変** / **ダメ** |
 
-Then next due review or session complete. **Quit** mid-card applies **no** grade.
+### 7.3 After grade
+
+| Grade | Immediate next step |
+| --- | --- |
+| **正解** | Next due review (or session complete) |
+| **大変** or **ダメ** | Workbook practice (glyph + stroke order + drills). Grade is **already saved**. Single **Done** → next review, or **home** if that was the last item. |
+
+**Quit** mid-card before grading applies **no** grade. Quit during post-grade practice leaves the grade saved.
 
 ---
 
@@ -216,7 +223,7 @@ Local ladder, independent of the user’s WaniKani account SRS. Progress lives o
 | State | Rule |
 | --- | --- |
 | **New** | Not enrolled — still in New Kanji queue |
-| **Enrolled** | Completed new practice via **Next** / **Finish** |
+| **Enrolled** | Completed new practice via **Done** |
 | **Due** | Enrolled, stage 1–8, `available_at <= now` |
 | **Burned** | Stage 9; out of review queue |
 
@@ -238,7 +245,7 @@ Stage names are WK-flavored labels. **Interval hours** apply to the stage you **
 
 Scheduling snaps `available_at` down to the hour (minutes/seconds cleared).
 
-### 9.3 First completion (Next / Finish on new practice)
+### 9.3 First completion (**Done** on new practice)
 
 When an item has **never** been graded before (`correctCount + incorrectCount === 0`):
 
@@ -295,14 +302,13 @@ Examples (already enrolled):
 ## 12. Acceptance snapshots
 
 1. **New → Quit** on lesson or practice → same kanji still under New Kanji.  
-2. **New → Practice → Next** → leaves New; due under Reviews.  
-3. **New → Practice → Finish** → home; enrolled and due.  
+2. **New → Practice → Done** → leaves New; due under Reviews; next lesson (or session complete).  
+3. **New → Practice → Quit** → still new (not enrolled).  
 4. **Practice** shows **no** on/kun/ことば; lesson and review prompt still use §3.3.  
-5. **Clear** empties all practice squares without navigating away.  
-6. **Review** prompt never shows the target kanji before Reveal.  
-7. Sync never uploads writing progress.  
-8. Clues are hiragana-only readings; no English/kanji in the clue block.  
-9. Review **正解** advances stage; **ダメ** decreases stage (min 1); **大変** keeps stage and shortens wait.
+5. **Review** prompt never shows the target kanji before Reveal.  
+6. Sync never uploads writing progress.  
+7. Clues are hiragana-only readings; no English/kanji in the clue block.  
+8. Review **正解** advances stage; **ダメ** decreases stage (min 1); **大変** keeps stage and shortens wait.
 
 ---
 
@@ -316,3 +322,5 @@ Examples (already enrolled):
 | 2026-08-09 | Review prompt: emergency English meanings; reveal shows glyph + meanings. |
 | 2026-08-09 | Stroke auto-play + speed setting; drawing Clear only; Settings sync card. |
 | 2026-08-09 | Settings UX: masked token + pencil, auto-save stroke speed, Clear Progress. |
+| 2026-08-09 | Review: 大変/ダメ opens reinforce practice before next due. |
+| 2026-08-09 | Practice workbook: single Done for learn and review; no queue chrome. |

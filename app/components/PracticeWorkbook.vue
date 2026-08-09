@@ -3,7 +3,7 @@
  * Workbook practice layout:
  * - Stroke order (learning-page size) upper left
  * - 2 rows of ghost trace cells to the right
- * - 1 full-width row of empty practice cells below
+ * - 2 rows × 5 empty practice cells below
  */
 defineProps<{
   character: string
@@ -21,11 +21,10 @@ const TRACE_COLS = 5
 const TRACE_ROWS = 2
 const TRACE_COUNT = TRACE_COLS * TRACE_ROWS
 
-/**
- * Empty practice row: enough to span a wide page at CELL_PX.
- * Extra cells wrap on narrow screens.
- */
-const FREE_COUNT = 8
+/** Empty practice: fixed 2×5 so layout stays balanced. */
+const FREE_COLS = 5
+const FREE_ROWS = 2
+const FREE_COUNT = FREE_COLS * FREE_ROWS
 
 const wipeKey = ref(0)
 
@@ -71,7 +70,13 @@ defineExpose({ clearAll })
 
     <div class="free-section">
       <p class="row-label">Practice</p>
-      <div class="free-grid">
+      <div
+        class="free-grid"
+        :style="{
+          gridTemplateColumns: `repeat(${FREE_COLS}, var(--cell))`,
+          gridTemplateRows: `repeat(${FREE_ROWS}, var(--cell))`,
+        }"
+      >
         <DrawingPad
           v-for="i in freeIds"
           :key="`${resetKey}-f-${i}-${wipeKey}`"
@@ -126,10 +131,9 @@ defineExpose({ clearAll })
 }
 .free-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, var(--cell));
   gap: 0.3rem;
-  width: 100%;
-  justify-content: start;
+  width: max-content;
+  max-width: 100%;
 }
 .cell {
   width: var(--cell);
@@ -161,7 +165,9 @@ defineExpose({ clearAll })
     aspect-ratio: 1;
   }
   .free-grid {
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    width: 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    grid-template-rows: repeat(2, auto) !important;
   }
   .free-grid .cell {
     width: 100%;

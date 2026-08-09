@@ -28,8 +28,8 @@ const mode = computed<CardKind>(() => {
 const queue = ref<SessionCard[]>([]);
 const index = ref(0);
 /**
- * new: lesson → practice (workbook, no grade)
- * review: prompt → reveal (clue + grade)
+ * new: lesson → practice → Done (enroll + next)
+ * review: prompt → reveal → grade; hard/again → practice → Done (next or home)
  */
 const phase = ref<"lesson" | "practice" | "prompt" | "reveal" | "done">(
   "prompt",
@@ -41,11 +41,6 @@ const padStrokeCount = ref(0);
 const advancing = ref(false);
 /** True while review grade is saving to the DB and the next card loads. */
 const grading = ref(false);
-const workbookRef = ref<{ clearAll: () => void } | null>(null);
-
-function clearWorkbook() {
-  workbookRef.value?.clearAll();
-}
 
 const current = computed(() => queue.value[index.value] ?? null);
 const kanji = computed(() =>
@@ -60,9 +55,10 @@ const meanings = computed(() =>
   kanji.value ? primaryMeanings(kanji.value) : [],
 );
 
-/** Stable across a card so drawing is not wiped mid-card. */
+/** Stable across a card so drawing is not wiped mid-card; includes phase for post-grade practice. */
 const padKey = computed(
-  () => `${current.value?.subjectId ?? ""}-${index.value}`,
+  () =>
+    `${current.value?.subjectId ?? ""}-${index.value}-${phase.value}`,
 );
 
 const isReviewWrite = computed(
@@ -71,11 +67,11 @@ const isReviewWrite = computed(
     (phase.value === "prompt" || phase.value === "reveal"),
 );
 
-/** Wider layout for workbook practice (and new-mode lessons). */
+/** Wider layout for workbook practice and new-mode lessons. */
 const widePage = computed(
   () =>
-    mode.value === "new" &&
-    (phase.value === "practice" || phase.value === "lesson"),
+    phase.value === "practice" ||
+    (mode.value === "new" && phase.value === "lesson"),
 );
 
 function shuffle<T>(arr: T[]): T[] {
@@ -143,26 +139,24 @@ async function completeLessonPractice() {
   sessionStats.value.lessons++;
 }
 
-/** Next kanji in the learn queue (completes current). */
-async function practiceNext() {
-  if (advancing.value || !current.value) return;
+/**
+ * Practice Done (both modes):
+ * - new: enroll this kanji, then next lesson (or session complete)
+ * - review: grade already saved; next review, or home if last
+ */
+async function practiceDone() {
+  if (advancing.value || !current.value || phase.value !== "practice") return;
   advancing.value = true;
   try {
-    await completeLessonPractice();
+    if (mode.value === "new") {
+      await completeLessonPractice();
+    }
     index.value++;
+    if (mode.value === "review" && index.value >= queue.value.length) {
+      await router.push("/");
+      return;
+    }
     await showCard();
-  } finally {
-    advancing.value = false;
-  }
-}
-
-/** Complete current kanji and end the learn session → home. */
-async function practiceFinish() {
-  if (advancing.value || !current.value) return;
-  advancing.value = true;
-  try {
-    await completeLessonPractice();
-    await router.push("/");
   } finally {
     advancing.value = false;
   }
@@ -173,8 +167,8 @@ function reveal() {
 }
 
 /**
- * Self-grade (reviews only). Writes SRS progress to the database, then loads
- * the next due card (or done). Later grades use normal SRS intervals.
+ * Self-grade (reviews only). Writes SRS progress immediately.
+ * 正解 → next due card. 大変 / ダメ → practice workbook; Done advances.
  */
 async function grade(g: Grade) {
   if (!current.value || grading.value) return;
@@ -185,8 +179,13 @@ async function grade(g: Grade) {
     else if (g === "hard") sessionStats.value.hard++;
     else sessionStats.value.again++;
 
-    index.value++;
-    await showCard();
+    if (g === "good") {
+      index.value++;
+      await showCard();
+    } else {
+      padStrokeCount.value = 0;
+      phase.value = "practice";
+    }
   } finally {
     grading.value = false;
   }
@@ -330,51 +329,23 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- New-kanji practice: workbook, no readings, no grade -->
+      <!-- Shared practice workbook (new enroll or review drill after 大変/ダメ) -->
       <div
         v-else-if="phase === 'practice'"
         class="card stack tight practice-card">
         <div class="practice-head">
-          <p class="meta">
-            Practice · L{{ kanji.data.level }}
-            <template v-if="queue.length > 1">
-              · {{ index + 1 }}/{{ queue.length }}
-            </template>
-          </p>
           <div class="practice-glyph">{{ characters }}</div>
         </div>
-        <PracticeWorkbook
-          ref="workbookRef"
-          :character="characters"
-          :reset-key="padKey" />
+        <PracticeWorkbook :character="characters" :reset-key="padKey" />
         <div class="row practice-actions">
-          <button
-            type="button"
-            class="btn btn-lg"
-            :disabled="advancing"
-            @click="clearWorkbook">
-            Clear
-          </button>
           <button
             type="button"
             class="btn btn-primary btn-lg"
             :disabled="advancing"
-            @click="practiceNext">
-            Next
-          </button>
-          <button
-            type="button"
-            class="btn btn-lg"
-            :disabled="advancing"
-            @click="practiceFinish">
-            Finish
+            @click="practiceDone">
+            Done
           </button>
         </div>
-        <p class="tip-muted">
-          Clear wipes the squares for another round. Next learns this kanji and
-          continues. Finish learns it and returns home. Quit leaves it
-          unlearned.
-        </p>
       </div>
 
       <!-- Review: clue → write → reveal → grade -->
@@ -588,14 +559,6 @@ onMounted(() => {
 }
 .practice-card {
   width: 100%;
-}
-.tip-muted {
-  margin: 0;
-  text-align: center;
-  font-size: 0.72rem;
-  color: #999;
-  max-width: 28rem;
-  margin-inline: auto;
 }
 @media (max-width: 640px) {
   .page-wide {
