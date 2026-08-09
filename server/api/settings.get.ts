@@ -5,6 +5,7 @@ const defaults = {
   token: '',
   newPerSession: 10,
   lastSyncAt: null as string | null,
+  strokeSpeed: 'medium' as 'fast' | 'medium' | 'slow',
 }
 
 export default defineEventHandler(async () => {

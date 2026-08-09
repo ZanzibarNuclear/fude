@@ -4,6 +4,7 @@ const defaults: AppSettings = {
   token: '',
   newPerSession: 10,
   lastSyncAt: null,
+  strokeSpeed: 'medium',
 }
 
 export function useSettings() {

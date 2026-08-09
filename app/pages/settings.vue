@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { StrokeSpeed } from '~/utils/types'
+
 useHead({ title: '設定 · 書き方練習' })
 
 const { settings, ready: settingsReady, update } = useSettings()
@@ -6,45 +8,92 @@ const { summary, syncing, syncError, sync } = useWkCatalog()
 const db = useWritingDb()
 
 const tokenInput = ref('')
+const editingToken = ref(false)
+const savingToken = ref(false)
 const message = ref('')
 const showResetModal = ref(false)
 const resetting = ref(false)
+const savingSpeed = ref(false)
 
 /** Reserved for a future level picker; UI always uses 0 for now. */
 const resetTargetLevel = ref(0)
 
+const strokeSpeed = computed({
+  get: (): StrokeSpeed => settings.value.strokeSpeed ?? 'medium',
+  set: (v: StrokeSpeed) => {
+    void setStrokeSpeed(v)
+  },
+})
+
+const hasToken = computed(() => Boolean(settings.value.token?.trim()))
+
+/** Masked token for display (last 4 chars only). */
+const maskedToken = computed(() => {
+  const t = settings.value.token?.trim() ?? ''
+  if (!t) return 'Not set'
+  if (t.length <= 4) return '••••'
+  return `••••••••${t.slice(-4)}`
+})
+
 watch(
   settingsReady,
   (ok) => {
-    if (ok) {
+    if (ok && !editingToken.value) {
       tokenInput.value = settings.value.token
     }
   },
   { immediate: true },
 )
 
-watch(
-  () => settings.value.token,
-  (t) => {
-    if (t && !tokenInput.value) tokenInput.value = t
-  },
-)
+function startEditToken() {
+  tokenInput.value = settings.value.token
+  editingToken.value = true
+  message.value = ''
+}
 
-async function save() {
-  await update({
-    token: tokenInput.value.trim(),
-  })
-  message.value = 'Saved.'
+function cancelEditToken() {
+  tokenInput.value = settings.value.token
+  editingToken.value = false
+}
+
+async function saveToken() {
+  savingToken.value = true
+  try {
+    await update({ token: tokenInput.value.trim() })
+    editingToken.value = false
+    message.value = 'Token saved.'
+  } catch (e) {
+    message.value = e instanceof Error ? e.message : 'Failed to save token'
+  } finally {
+    savingToken.value = false
+  }
 }
 
 async function syncNow() {
-  await save()
+  const token = settings.value.token?.trim()
+  if (!token) {
+    message.value = 'Add your API token first.'
+    return
+  }
   try {
-    await sync(settings.value.token)
+    await sync(token)
     await update({ lastSyncAt: new Date().toISOString() })
-    message.value = `Synced ${summary.value.kanjiCount} kanji + ${summary.value.vocabCount} vocab into Neon.`
+    message.value = `Synced ${summary.value.kanjiCount} kanji + ${summary.value.vocabCount} vocab.`
   } catch {
     message.value = syncError.value || 'Sync failed'
+  }
+}
+
+async function setStrokeSpeed(speed: StrokeSpeed) {
+  if (savingSpeed.value || settings.value.strokeSpeed === speed) return
+  savingSpeed.value = true
+  try {
+    await update({ strokeSpeed: speed })
+    // Auto-saves; no status toast needed for a simple preference.
+  } catch (e) {
+    message.value = e instanceof Error ? e.message : 'Failed to save stroke speed'
+  } finally {
+    savingSpeed.value = false
   }
 }
 
@@ -91,52 +140,112 @@ function onBackdrop(e: MouseEvent) {
       <h1>Settings</h1>
 
       <div class="card stack">
-        <label class="field">
-          WaniKani API token
-          <input
-            v-model="tokenInput"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="Bearer token from WK settings"
-          />
-        </label>
-        <p class="muted" style="margin: 0; font-size: 0.85rem">
-          Create a token at wanikani.com → Settings → API Tokens. Stored in Neon with
-          your settings. Sync is <strong>read-only</strong> against WaniKani (GET subjects
-          only).
-        </p>
+        <div class="token-block">
+          <span class="field-label">WaniKani API token</span>
 
-        <div class="row">
-          <button type="button" class="btn btn-primary" @click="save">Save</button>
-          <button type="button" class="btn" :disabled="syncing" @click="syncNow">
-            {{ syncing ? 'Syncing…' : 'Save & sync catalog' }}
-          </button>
+          <!-- Read-only masked view -->
+          <div v-if="!editingToken" class="token-row">
+            <span
+              class="token-mask"
+              :class="{ 'is-empty': !hasToken }"
+              :title="hasToken ? 'Token on file' : 'No token saved'"
+            >
+              {{ maskedToken }}
+            </span>
+            <button
+              type="button"
+              class="icon-btn"
+              :aria-label="hasToken ? 'Edit API token' : 'Add API token'"
+              title="Edit"
+              @click="startEditToken"
+            >
+              ✎
+            </button>
+          </div>
+
+          <!-- Edit mode -->
+          <div v-else class="token-edit">
+            <input
+              v-model="tokenInput"
+              class="token-input"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Bearer token from WK settings"
+            />
+            <div class="row token-actions">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="savingToken"
+                @click="saveToken"
+              >
+                {{ savingToken ? 'Saving…' : 'Save' }}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                :disabled="savingToken"
+                @click="cancelEditToken"
+              >
+                Cancel
+              </button>
+            </div>
+            <p class="hint">
+              From wanikani.com → Settings → API Tokens. Read-only access (GET
+              subjects only).
+            </p>
+          </div>
         </div>
-        <p v-if="message" class="muted" style="margin: 0">{{ message }}</p>
-        <p v-if="syncError" style="color: var(--danger); margin: 0">{{ syncError }}</p>
-        <p v-if="summary.kanjiCount" class="muted" style="margin: 0; font-size: 0.85rem">
+
+        <label class="field speed-field">
+          Stroke animation
+          <select v-model="strokeSpeed" :disabled="savingSpeed">
+            <option value="fast">Fast (0.5 s / stroke)</option>
+            <option value="medium">Medium (1 s / stroke)</option>
+            <option value="slow">Slow (1.5 s / stroke)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="card stack">
+        <h2>Sync catalog</h2>
+        <p class="muted card-desc">
+          Pull kanji and vocab from WaniKani into this app. Re-sync occasionally to
+          keep up with WaniKani changes. Your writing progress stays intact.
+        </p>
+        <button
+          type="button"
+          class="btn btn-hard"
+          :disabled="syncing || !hasToken"
+          @click="syncNow"
+        >
+          {{ syncing ? 'Syncing…' : 'Sync catalog' }}
+        </button>
+        <p v-if="summary.kanjiCount" class="muted meta-line">
           DB: {{ summary.kanjiCount }} kanji, {{ summary.vocabCount }} vocab
           <template v-if="summary.syncedAt">
             ({{ new Date(summary.syncedAt).toLocaleString() }})
           </template>
         </p>
+        <p v-if="syncError" class="error-line">{{ syncError }}</p>
       </div>
 
       <div class="card stack">
-        <h2>Progress</h2>
-        <p class="muted" style="margin: 0; font-size: 0.9rem">
-          Clear your writing SRS history. The kanji/vocab catalog is not deleted.
+        <h2>Clear Progress</h2>
+        <p class="muted card-desc">
+          Clear your practice history when you want to restart.
         </p>
         <button type="button" class="btn btn-again" @click="openResetModal">
           Start Over
         </button>
       </div>
+
+      <p v-if="message" class="muted settings-msg">{{ message }}</p>
     </div>
 
     <AppFooter />
 
-    <!-- Confirm reset -->
     <div
       v-if="showResetModal"
       class="modal-backdrop"
@@ -179,6 +288,109 @@ function onBackdrop(e: MouseEvent) {
 </template>
 
 <style scoped>
+.field-label {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+.token-block {
+  display: flex;
+  flex-direction: column;
+}
+.token-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.token-mask {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #faf9f7;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.token-mask.is-empty {
+  color: var(--muted);
+  font-family: inherit;
+  letter-spacing: normal;
+  font-style: italic;
+}
+.icon-btn {
+  appearance: none;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+  line-height: 1;
+}
+.icon-btn:hover {
+  border-color: #ccc;
+  color: var(--ink);
+  background: #fafafa;
+}
+.token-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.token-input {
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--ink);
+  width: 100%;
+  box-sizing: border-box;
+}
+.token-actions {
+  gap: 0.5rem;
+}
+.hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.speed-field {
+  margin-top: 0.15rem;
+}
+.card-desc {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.meta-line {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.error-line {
+  color: var(--danger);
+  margin: 0;
+}
+.settings-msg {
+  margin: 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
 .modal-backdrop {
   position: fixed;
   inset: 0;

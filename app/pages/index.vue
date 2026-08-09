@@ -187,8 +187,8 @@ watch(
         <p style="margin: 0; color: var(--danger)">{{ errorMessage }}</p>
         <p class="muted" style="margin: 0.5rem 0 0">
           Check your connection and token in
-          <NuxtLink to="/settings">Settings</NuxtLink>, then use
-          <strong>Save &amp; sync catalog</strong>.
+          <NuxtLink to="/settings">Settings</NuxtLink>, then
+          <strong>Sync catalog</strong>.
         </p>
       </div>
 
@@ -252,8 +252,7 @@ watch(
 
         <p v-if="!hasCatalog && settings.token" class="muted catalog-hint">
           No catalog yet —
-          <NuxtLink to="/settings">Settings</NuxtLink> → Save &amp; sync
-          catalog.
+          <NuxtLink to="/settings">Settings</NuxtLink> → Sync catalog.
         </p>
       </template>
     </div>

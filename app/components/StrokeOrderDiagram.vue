@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { kanjiVgPath } from '~/utils/kanjivg'
+import { STROKE_SPEED_MS, type StrokeSpeed } from '~/utils/types'
 
 const props = defineProps<{
   character: string
 }>()
+
+const { settings } = useSettings()
 
 const svgHost = ref<HTMLElement | null>(null)
 const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -14,11 +17,17 @@ const visibleThrough = ref(0)
 const started = ref(false)
 let paths: SVGPathElement[] = []
 
+const msPerStroke = computed(() => {
+  const speed = (settings.value.strokeSpeed ?? 'medium') as StrokeSpeed
+  return STROKE_SPEED_MS[speed] ?? STROKE_SPEED_MS.medium
+})
+
 async function load() {
   status.value = 'loading'
   errorMsg.value = ''
   paths = []
   started.value = false
+  stopAnim()
   if (svgHost.value) svgHost.value.innerHTML = ''
 
   const url = kanjiVgPath(props.character)
@@ -81,10 +90,13 @@ async function load() {
 
     svgHost.value?.appendChild(svg)
     strokeCount.value = paths.length
-    // Start empty — user hits Play (or Step / All) to reveal order
     visibleThrough.value = 0
     applyVisibility()
     status.value = 'ready'
+    // Auto-play when lesson / practice / review reveal first shows the diagram
+    if (paths.length > 0) {
+      animate()
+    }
   } catch (e) {
     status.value = 'error'
     errorMsg.value = e instanceof Error ? e.message : String(e)
@@ -140,6 +152,7 @@ function animate() {
   visibleThrough.value = 0
   applyVisibility()
   let i = 0
+  const delay = msPerStroke.value
   const tick = () => {
     if (i >= strokeCount.value) {
       animTimer = null
@@ -149,12 +162,13 @@ function animate() {
     visibleThrough.value = i
     applyVisibility()
     if (i < strokeCount.value) {
-      animTimer = setTimeout(tick, 350)
+      animTimer = setTimeout(tick, delay)
     } else {
       animTimer = null
     }
   }
-  animTimer = setTimeout(tick, 200)
+  // First stroke after a short beat so the ghost is visible, then pace per setting
+  animTimer = setTimeout(tick, Math.min(200, delay))
 }
 
 onBeforeUnmount(() => stopAnim())

@@ -79,8 +79,9 @@ Rules:
 ### 3.4 Stroke order
 
 - Diagrams from **KanjiVG** (attribution required in the product).
-- User can **Play**, **Step**, or show **All** strokes.
-- Before interaction, the character may appear as a **ghost** (full shape, low opacity).
+- Animation **auto-plays** when a lesson or review reveal shows the diagram; user can still **Play**, **Step**, or show **All**.
+- Pace is configurable in Settings: **fast** 0.5s, **medium** 1s (default), **slow** 1.5s per stroke.
+- Before Play starts, the character may appear as a **ghost** (full shape, low opacity).
 
 ---
 
@@ -200,7 +201,7 @@ Then next due review or session complete. **Quit** mid-card applies **no** grade
 1. Pads accept pointer input (mouse, pen, touch) where available.
 2. **Ghost**: faint full-character guide under ink (KanjiVG when available).
 3. Workbook cells are compact (ink only; no per-cell undo required).
-4. Standalone pads (lesson trace, review) may offer undo/clear for that pad.
+4. Standalone pads (lesson trace, review) offer **Clear** only (full wipe; no stroke undo).
 5. Ink is **ephemeral** — not required to persist or drive SRS.
 6. Progress is never blocked solely because the user did not draw.
 
@@ -273,9 +274,10 @@ Examples (already enrolled):
 
 ## 10. Settings
 
-1. Set/update **WaniKani API token**.
-2. **Sync catalog** from WK (read-only).
-3. **Reset writing progress** (all or from a level upward) without deleting the catalog.
+1. **API token** — shown masked; pencil enters edit mode (Save / Cancel). Not required for other prefs.
+2. **Stroke animation** speed — dropdown only; **auto-saves** on change (fast / medium / slow = 0.5s / 1s / 1.5s per stroke).
+3. **Sync catalog** — read-only pull from WK; re-sync occasionally to keep up with WK changes; writing progress stays intact.
+4. **Clear Progress** — wipe practice history when restarting (catalog kept).
 
 ---
 
@@ -312,3 +314,5 @@ Examples (already enrolled):
 | 2026-08-08 | Review grade labels: 正解 / 大変 / ダメ. |
 | 2026-08-08 | Home: 48h upcoming-review forecast (day groups, hour drilldown). |
 | 2026-08-09 | Review prompt: emergency English meanings; reveal shows glyph + meanings. |
+| 2026-08-09 | Stroke auto-play + speed setting; drawing Clear only; Settings sync card. |
+| 2026-08-09 | Settings UX: masked token + pencil, auto-save stroke speed, Clear Progress. |

@@ -49,10 +49,22 @@ export interface WritingAssignment {
   updatedAt: string
 }
 
+/** Delay between stroke-order animation steps. */
+export type StrokeSpeed = 'fast' | 'medium' | 'slow'
+
+/** Milliseconds between strokes for each speed preset. */
+export const STROKE_SPEED_MS: Record<StrokeSpeed, number> = {
+  fast: 500,
+  medium: 1000,
+  slow: 1500,
+}
+
 export interface AppSettings {
   token: string
   newPerSession: number
   lastSyncAt: string | null
+  /** Stroke-order Play animation pace (default medium = 1s/stroke). */
+  strokeSpeed: StrokeSpeed
 }
 
 /** One queue entry per kanji: new (lesson→practice) or review. */

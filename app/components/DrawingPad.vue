@@ -204,13 +204,6 @@ function clear() {
   redraw()
 }
 
-function undo() {
-  if (props.readonly || !strokes.value.length) return
-  strokes.value = strokes.value.slice(0, -1)
-  emit('strokes', strokes.value)
-  redraw()
-}
-
 function reset() {
   strokes.value = []
   current = []
@@ -253,7 +246,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', setupCanvas)
 })
 
-defineExpose({ clear, undo, strokeCount, strokes })
+defineExpose({ clear, strokeCount, strokes })
 </script>
 
 <template>
@@ -289,9 +282,6 @@ defineExpose({ clear, undo, strokeCount, strokes })
     </div>
     <div v-if="!readonly && !compact" class="toolbar">
       <span class="muted">{{ strokeCount }} stroke{{ strokeCount === 1 ? '' : 's' }}</span>
-      <button type="button" class="btn btn-ghost" :disabled="!strokeCount" @click="undo">
-        Undo
-      </button>
       <button type="button" class="btn btn-ghost" :disabled="!strokeCount" @click="clear">
         Clear
       </button>
