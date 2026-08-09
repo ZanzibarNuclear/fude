@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { buildClue, primaryMeanings } from '~/utils/clues'
-import { type Grade } from '~/utils/srs'
-import type { CardKind, SessionCard, WritingClue } from '~/utils/types'
+import { buildClue, primaryMeanings } from "~/utils/clues";
+import { type Grade } from "~/utils/srs";
+import type { CardKind, SessionCard, WritingClue } from "~/utils/types";
 
-useHead({ title: '書き方練習' })
+useHead({ title: "書き方練習" });
 
-const route = useRoute()
-const router = useRouter()
-const { settings, ready: settingsReady } = useSettings()
+const route = useRoute();
+const router = useRouter();
+const { settings, ready: settingsReady } = useSettings();
 const {
   summary,
   kanjiSorted,
@@ -16,112 +16,120 @@ const {
   sync,
   syncing,
   ready: catalogReady,
-} = useWkCatalog()
-const db = useWritingDb()
+} = useWkCatalog();
+const db = useWritingDb();
 
 /** Session mode from /session?mode=review|new */
 const mode = computed<CardKind>(() => {
-  const m = String(route.query.mode || '')
-  return m === 'new' ? 'new' : 'review'
-})
+  const m = String(route.query.mode || "");
+  return m === "new" ? "new" : "review";
+});
 
-const queue = ref<SessionCard[]>([])
-const index = ref(0)
+const queue = ref<SessionCard[]>([]);
+const index = ref(0);
 /**
  * new: lesson → practice (workbook, no grade)
  * review: prompt → reveal (clue + grade)
  */
-const phase = ref<'lesson' | 'practice' | 'prompt' | 'reveal' | 'done'>('prompt')
-const ready = ref(false)
-const error = ref('')
-const sessionStats = ref({ good: 0, hard: 0, again: 0, lessons: 0 })
-const padStrokeCount = ref(0)
-const advancing = ref(false)
+const phase = ref<"lesson" | "practice" | "prompt" | "reveal" | "done">(
+  "prompt",
+);
+const ready = ref(false);
+const error = ref("");
+const sessionStats = ref({ good: 0, hard: 0, again: 0, lessons: 0 });
+const padStrokeCount = ref(0);
+const advancing = ref(false);
 /** True while review grade is saving to the DB and the next card loads. */
-const grading = ref(false)
-const workbookRef = ref<{ clearAll: () => void } | null>(null)
+const grading = ref(false);
+const workbookRef = ref<{ clearAll: () => void } | null>(null);
 
 function clearWorkbook() {
-  workbookRef.value?.clearAll()
+  workbookRef.value?.clearAll();
 }
 
-const current = computed(() => queue.value[index.value] ?? null)
+const current = computed(() => queue.value[index.value] ?? null);
 const kanji = computed(() =>
   current.value ? getKanji(current.value.subjectId) : undefined,
-)
-const characters = computed(() => kanji.value?.data.characters ?? '')
+);
+const characters = computed(() => kanji.value?.data.characters ?? "");
 const clue = computed<WritingClue | null>(() => {
-  if (!kanji.value) return null
-  return buildClue(kanji.value, vocabMap.value)
-})
-const meanings = computed(() => (kanji.value ? primaryMeanings(kanji.value) : []))
+  if (!kanji.value) return null;
+  return buildClue(kanji.value, vocabMap.value);
+});
+const meanings = computed(() =>
+  kanji.value ? primaryMeanings(kanji.value) : [],
+);
 
 /** Stable across a card so drawing is not wiped mid-card. */
 const padKey = computed(
-  () => `${current.value?.subjectId ?? ''}-${index.value}`,
-)
+  () => `${current.value?.subjectId ?? ""}-${index.value}`,
+);
 
 const isReviewWrite = computed(
-  () => mode.value === 'review' && (phase.value === 'prompt' || phase.value === 'reveal'),
-)
+  () =>
+    mode.value === "review" &&
+    (phase.value === "prompt" || phase.value === "reveal"),
+);
 
 /** Wider layout for workbook practice (and new-mode lessons). */
 const widePage = computed(
-  () => mode.value === 'new' && (phase.value === 'practice' || phase.value === 'lesson'),
-)
+  () =>
+    mode.value === "new" &&
+    (phase.value === "practice" || phase.value === "lesson"),
+);
 
 function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr]
+  const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
   }
-  return a
+  return a;
 }
 
 async function buildQueue(): Promise<SessionCard[]> {
-  if (mode.value === 'review') {
+  if (mode.value === "review") {
     return shuffle(db.reviewsDue()).map((a) => ({
-      kind: 'review' as const,
+      kind: "review" as const,
       subjectId: a.subjectId,
-    }))
+    }));
   }
 
   // New kanji only — full remaining queue; quit whenever you want.
-  const started = db.startedIds()
+  const started = db.startedIds();
   return kanjiSorted.value
     .filter((k) => !started.has(k.id) && k.data.characters)
-    .map((k) => ({ kind: 'new' as const, subjectId: k.id }))
+    .map((k) => ({ kind: "new" as const, subjectId: k.id }));
 }
 
 async function showCard() {
-  padStrokeCount.value = 0
-  const c = current.value
+  padStrokeCount.value = 0;
+  const c = current.value;
   if (!c) {
-    phase.value = 'done'
-    return
+    phase.value = "done";
+    return;
   }
   // Do not enroll in SRS until practice is completed (Next / Finish).
   // Quit mid-lesson or mid-practice leaves the item as "new".
-  if (c.kind === 'new') {
-    const k = getKanji(c.subjectId)
+  if (c.kind === "new") {
+    const k = getKanji(c.subjectId);
     if (k?.data.characters) {
       await db.ensure(c.subjectId, {
         characters: k.data.characters,
         level: k.data.level,
         lessonPosition: k.data.lesson_position ?? 0,
-      })
+      });
     }
-    phase.value = 'lesson'
+    phase.value = "lesson";
   } else {
-    phase.value = 'prompt'
+    phase.value = "prompt";
   }
 }
 
 /** Lesson → workbook practice (still not enrolled). */
 function goToPractice() {
-  padStrokeCount.value = 0
-  phase.value = 'practice'
+  padStrokeCount.value = 0;
+  phase.value = "practice";
 }
 
 /**
@@ -130,38 +138,38 @@ function goToPractice() {
  * Quit before this leaves the item as new.
  */
 async function completeLessonPractice() {
-  if (!current.value) return
-  await db.grade(current.value.subjectId, 'good')
-  sessionStats.value.lessons++
+  if (!current.value) return;
+  await db.grade(current.value.subjectId, "good");
+  sessionStats.value.lessons++;
 }
 
 /** Next kanji in the learn queue (completes current). */
 async function practiceNext() {
-  if (advancing.value || !current.value) return
-  advancing.value = true
+  if (advancing.value || !current.value) return;
+  advancing.value = true;
   try {
-    await completeLessonPractice()
-    index.value++
-    await showCard()
+    await completeLessonPractice();
+    index.value++;
+    await showCard();
   } finally {
-    advancing.value = false
+    advancing.value = false;
   }
 }
 
 /** Complete current kanji and end the learn session → home. */
 async function practiceFinish() {
-  if (advancing.value || !current.value) return
-  advancing.value = true
+  if (advancing.value || !current.value) return;
+  advancing.value = true;
   try {
-    await completeLessonPractice()
-    await router.push('/')
+    await completeLessonPractice();
+    await router.push("/");
   } finally {
-    advancing.value = false
+    advancing.value = false;
   }
 }
 
 function reveal() {
-  phase.value = 'reveal'
+  phase.value = "reveal";
 }
 
 /**
@@ -169,65 +177,69 @@ function reveal() {
  * the next due card (or done). Later grades use normal SRS intervals.
  */
 async function grade(g: Grade) {
-  if (!current.value || grading.value) return
-  grading.value = true
+  if (!current.value || grading.value) return;
+  grading.value = true;
   try {
-    await db.grade(current.value.subjectId, g)
-    if (g === 'good') sessionStats.value.good++
-    else if (g === 'hard') sessionStats.value.hard++
-    else sessionStats.value.again++
+    await db.grade(current.value.subjectId, g);
+    if (g === "good") sessionStats.value.good++;
+    else if (g === "hard") sessionStats.value.hard++;
+    else sessionStats.value.again++;
 
-    index.value++
-    await showCard()
+    index.value++;
+    await showCard();
   } finally {
-    grading.value = false
+    grading.value = false;
   }
 }
 
 async function init() {
-  error.value = ''
-  ready.value = false
+  error.value = "";
+  ready.value = false;
 
-  for (let i = 0; i < 50 && (!settingsReady.value || !catalogReady.value || !db.ready.value); i++) {
-    await new Promise((r) => setTimeout(r, 50))
+  for (
+    let i = 0;
+    i < 50 && (!settingsReady.value || !catalogReady.value || !db.ready.value);
+    i++
+  ) {
+    await new Promise((r) => setTimeout(r, 50));
   }
 
   if (!settings.value.token) {
-    error.value = 'Set your API token in Settings first.'
-    ready.value = true
-    return
+    error.value = "Set your API token in Settings first.";
+    ready.value = true;
+    return;
   }
   if (!summary.value.kanjiCount) {
     try {
-      await sync(settings.value.token)
+      await sync(settings.value.token);
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Failed to sync catalog'
-      ready.value = true
-      return
+      error.value = e instanceof Error ? e.message : "Failed to sync catalog";
+      ready.value = true;
+      return;
     }
   }
 
-  queue.value = await buildQueue()
-  index.value = 0
-  sessionStats.value = { good: 0, hard: 0, again: 0, lessons: 0 }
+  queue.value = await buildQueue();
+  index.value = 0;
+  sessionStats.value = { good: 0, hard: 0, again: 0, lessons: 0 };
   if (!queue.value.length) {
-    phase.value = 'done'
+    phase.value = "done";
   } else {
-    await showCard()
+    await showCard();
   }
-  ready.value = true
+  ready.value = true;
 }
 
 watch(
   () => route.query.mode,
   () => {
-    init()
+    init();
   },
-)
+);
 
 onMounted(() => {
-  init()
-})
+  init();
+});
 </script>
 
 <template>
@@ -246,7 +258,7 @@ onMounted(() => {
     <template v-else-if="ready && phase === 'done'">
       <div class="card stack tight" style="text-align: center">
         <h1>
-          {{ mode === 'review' ? 'Reviews complete' : 'New kanji complete' }}
+          {{ mode === "review" ? "Reviews complete" : "New kanji complete" }}
         </h1>
         <p class="muted">
           <template v-if="mode === 'review'">
@@ -267,16 +279,14 @@ onMounted(() => {
             v-if="mode === 'new'"
             to="/session?mode=review"
             class="btn"
-            style="text-decoration: none"
-          >
+            style="text-decoration: none">
             Do reviews
           </NuxtLink>
           <NuxtLink
             v-else
             to="/session?mode=new"
             class="btn"
-            style="text-decoration: none"
-          >
+            style="text-decoration: none">
             Learn new
           </NuxtLink>
         </div>
@@ -284,12 +294,16 @@ onMounted(() => {
     </template>
 
     <template v-else-if="ready && current && kanji && (clue || mode === 'new')">
-      <!-- Lesson: glyph, meanings, readings, stroke order + single trace -->
+      <!-- Lesson: glyph, readings + English, stroke order + single trace -->
       <div v-if="phase === 'lesson'" class="card stack tight">
         <div class="glyph">{{ characters }}</div>
-        <p v-if="meanings.length" class="meanings">{{ meanings.join(' · ') }}</p>
-        <PromptCard v-if="clue" :clue="clue" />
-        <div class="lesson-trace">
+        <PromptCard
+          v-if="clue"
+          :key="`lesson-clue-${padKey}`"
+          :clue="clue"
+          :meanings="meanings"
+          english="open" />
+        <div class="lesson-trace after-clues">
           <div class="lesson-trace-col">
             <p class="lesson-trace-label">Stroke order</p>
             <StrokeOrderDiagram :character="characters" />
@@ -300,20 +314,26 @@ onMounted(() => {
               :reset-key="`lesson-${padKey}`"
               :size="220"
               :ghost-character="characters"
-              tip="Trace the ghost — match the stroke order."
-            />
+              tip="Trace the ghost — match the stroke order." />
           </div>
         </div>
         <div class="row lesson-actions">
-          <button type="button" class="btn btn-primary btn-lg" @click="goToPractice">
+          <button
+            type="button"
+            class="btn btn-primary btn-lg"
+            @click="goToPractice">
             Practice
           </button>
-          <NuxtLink to="/" class="btn btn-again btn-lg lesson-quit">Quit</NuxtLink>
+          <NuxtLink to="/" class="btn btn-again btn-lg lesson-quit"
+            >Quit</NuxtLink
+          >
         </div>
       </div>
 
       <!-- New-kanji practice: workbook, no readings, no grade -->
-      <div v-else-if="phase === 'practice'" class="card stack tight practice-card">
+      <div
+        v-else-if="phase === 'practice'"
+        class="card stack tight practice-card">
         <div class="practice-head">
           <p class="meta">
             Practice · L{{ kanji.data.level }}
@@ -326,73 +346,96 @@ onMounted(() => {
         <PracticeWorkbook
           ref="workbookRef"
           :character="characters"
-          :reset-key="padKey"
-        />
+          :reset-key="padKey" />
         <div class="row practice-actions">
-          <button type="button" class="btn btn-lg" :disabled="advancing" @click="clearWorkbook">
+          <button
+            type="button"
+            class="btn btn-lg"
+            :disabled="advancing"
+            @click="clearWorkbook">
             Clear
           </button>
           <button
             type="button"
             class="btn btn-primary btn-lg"
             :disabled="advancing"
-            @click="practiceNext"
-          >
+            @click="practiceNext">
             Next
           </button>
           <button
             type="button"
             class="btn btn-lg"
             :disabled="advancing"
-            @click="practiceFinish"
-          >
+            @click="practiceFinish">
             Finish
           </button>
         </div>
         <p class="tip-muted">
-          Clear wipes the squares for another round. Next learns this kanji and continues.
-          Finish learns it and returns home. Quit leaves it unlearned.
+          Clear wipes the squares for another round. Next learns this kanji and
+          continues. Finish learns it and returns home. Quit leaves it
+          unlearned.
         </p>
       </div>
 
       <!-- Review: clue → write → reveal → grade -->
       <div v-else-if="isReviewWrite" class="card stack tight">
-        <PromptCard v-if="phase === 'prompt' && clue" :clue="clue" />
+        <PromptCard
+          v-if="phase === 'prompt' && clue"
+          :key="`review-clue-${padKey}`"
+          :clue="clue"
+          :meanings="meanings"
+          english="emergency" />
 
         <DrawingPad
+          class="after-clues"
           :reset-key="padKey"
           :size="260"
           :readonly="phase === 'reveal'"
-          @strokes="padStrokeCount = $event.length"
-        />
+          @strokes="padStrokeCount = $event.length" />
 
         <template v-if="phase === 'prompt'">
           <button
             type="button"
             class="btn btn-primary btn-lg"
             style="align-self: center"
-            @click="reveal"
-          >
+            @click="reveal">
             Reveal
           </button>
         </template>
 
         <template v-else>
           <div class="compare">
+            <div class="glyph glyph-reveal">{{ characters }}</div>
+            <p v-if="meanings.length" class="meanings">
+              {{ meanings.join(" · ") }}
+            </p>
             <StrokeOrderDiagram :character="characters" />
           </div>
-          <div v-if="grading" class="grade-busy" aria-live="polite" aria-busy="true">
+          <div
+            v-if="grading"
+            class="grade-busy"
+            aria-live="polite"
+            aria-busy="true">
             <div class="spinner" aria-hidden="true" />
             <span class="muted">Saving…</span>
           </div>
           <div v-else class="row grade-row">
-            <button type="button" class="btn btn-good btn-lg" @click="grade('good')">
+            <button
+              type="button"
+              class="btn btn-good btn-lg"
+              @click="grade('good')">
               正解
             </button>
-            <button type="button" class="btn btn-hard btn-lg" @click="grade('hard')">
+            <button
+              type="button"
+              class="btn btn-hard btn-lg"
+              @click="grade('hard')">
               大変
             </button>
-            <button type="button" class="btn btn-again btn-lg" @click="grade('again')">
+            <button
+              type="button"
+              class="btn btn-again btn-lg"
+              @click="grade('again')">
               ダメ
             </button>
           </div>
@@ -413,6 +456,10 @@ onMounted(() => {
 }
 .stack.tight {
   gap: 0.65rem;
+}
+/* Extra space between clue/meaning block and writing / stroke tools */
+.after-clues {
+  margin-top: 2.5rem;
 }
 .meta {
   margin: 0;
@@ -445,10 +492,15 @@ onMounted(() => {
   margin: 0;
   font-size: 0.95rem;
 }
+.glyph-reveal {
+  font-size: clamp(2.5rem, 12vw, 3.75rem);
+  margin-bottom: 0.15rem;
+}
 .compare {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 0.35rem;
   padding-top: 0.35rem;
   border-top: 1px solid var(--border, #e6e2dc);
 }

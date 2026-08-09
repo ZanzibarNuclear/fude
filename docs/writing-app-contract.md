@@ -65,14 +65,16 @@ From a WK **kanji** subject:
 | 音読み | `readings` with type onyomi | To **hiragana**; unique values |
 | 訓読み | `readings` with type kunyomi | To **hiragana**; unique values |
 | ことば | Up to ~4 amalgamation **vocabulary** subjects | Primary **reading** only, hiragana; prefer same/nearby level; skip empty readings |
+| Meaning | Primary / accepted `meanings` on the kanji subject | As stored from WK; see visibility rules below |
 
 Rules:
 
-- **No English** and **no kanji glyphs** in the clue itself.
+- **No kanji glyphs** in the clue block on the review prompt.
 - If only on or only kun exists, show only the sections that exist.
 - Nanori may be omitted.
-- **Lesson** may show primary English meanings next to the large glyph (orientation).
-- **Review reveal** may show meanings under the glyph so the user can confirm the intended character when readings are ambiguous.
+- **Lesson:** English meanings are shown openly with the readings (glyph also visible for orientation).
+- **Review prompt:** The **Meaning** label is always shown; English meanings stay hidden behind a one-shot **Reveal** control (no hide). Emergency disambiguation only — does not reveal the glyph.
+- **Review reveal:** Glyph, English meanings, and stroke order are shown so the user can confirm the intended character before self-grading.
 
 ### 3.4 Stroke order
 
@@ -174,8 +176,9 @@ Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade → n
 
 | Must show | Must not show |
 | --- | --- |
-| Clues only (§3.3) | Target kanji glyph |
+| Kana clues (§3.3) | Target kanji glyph |
 | Optional blank freehand pad | Stroke diagram (until reveal) |
+| **Meaning** label + **Reveal** (meanings replace the button; no hide) | Meaning forced open |
 | **Reveal** | — |
 
 ### 7.2 Reveal
@@ -183,8 +186,9 @@ Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade → n
 | Must show | Behavior |
 | --- | --- |
 | Prior writing (if any) | Read-only |
+| Target glyph | Confirm what was quizzed |
+| English meanings | Confirm identity if readings were ambiguous |
 | Stroke order | Compare to writing |
-| Optional meanings | Confirm identity if readings ambiguous |
 | Self-grade | **正解** / **大変** / **ダメ** |
 
 Then next due review or session complete. **Quit** mid-card applies **no** grade.
@@ -307,3 +311,4 @@ Examples (already enrolled):
 | 2026-08-08 | Initial contract; SRS section expanded to match coded intervals and grades; non-goals removed. |
 | 2026-08-08 | Review grade labels: 正解 / 大変 / ダメ. |
 | 2026-08-08 | Home: 48h upcoming-review forecast (day groups, hour drilldown). |
+| 2026-08-09 | Review prompt: emergency English meanings; reveal shows glyph + meanings. |
