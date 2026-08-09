@@ -1,28 +1,16 @@
 <template>
   <footer class="footer">
-    <p>
-      Stroke order diagrams from
-      <a href="https://kanjivg.tagaini.net/" target="_blank" rel="noopener noreferrer"
-        >KanjiVG</a
-      >,<br />
-      © Ulrich Apel / contributors,
+    <p class="copy">
+      © 2026
       <a
-        href="https://creativecommons.org/licenses/by-sa/3.0/"
+        href="https://atomicambitions.com"
         target="_blank"
         rel="noopener noreferrer"
-        >CC BY-SA 3.0</a
-      >.
-    </p>
-    <p>
-      Kanji catalog via
-      <a
-        href="https://docs.api.wanikani.com/20170710/"
-        target="_blank"
-        rel="noopener noreferrer"
-        >WaniKani API</a
-      >.
+        >Atomic Ambitions</a
+      >. All rights reserved.
     </p>
   </footer>
+  <CreditsModal />
 </template>
 
 <style scoped>

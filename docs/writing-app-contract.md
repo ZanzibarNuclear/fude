@@ -296,7 +296,7 @@ Examples (already enrolled):
 | --- | --- |
 | Personal tool | No multi-user product requirements |
 | Stylus-friendly | Lesson and practice usable on a pen display |
-| KanjiVG attribution | Visible in the product |
+| KanjiVG attribution | Visible via **Credits** in the hamburger menu |
 | Optional ink | Paper always acceptable |
 
 ---
@@ -327,3 +327,5 @@ Examples (already enrolled):
 | 2026-08-09 | Review: 大変/ダメ opens reinforce practice before next due. |
 | 2026-08-09 | Practice workbook: single Done for learn and review; no queue chrome. |
 | 2026-08-09 | Review reveal stays on-page: stroke order beside writing + grades. |
+| 2026-08-09 | Credits modal; footer copyright for Atomic Ambitions. |
+| 2026-08-09 | Hamburger nav (Credits, Settings); brand goes home. |

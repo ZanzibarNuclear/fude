@@ -154,11 +154,7 @@ watch(
 
 <template>
   <div class="page">
-    <nav class="nav">
-      <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
-      <NuxtLink to="/">Home</NuxtLink>
-      <NuxtLink to="/settings">Settings</NuxtLink>
-    </nav>
+    <AppNav />
 
     <div class="stack">
       <header>
