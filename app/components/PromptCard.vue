@@ -53,16 +53,16 @@ defineProps<{
 }
 .row-clue {
   display: grid;
-  grid-template-columns: 3.5rem 1fr;
-  gap: 0.5rem 0.75rem;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 0.5rem 0.85rem;
   align-items: baseline;
 }
 .label {
-  font-size: 0.75rem;
+  font-size: clamp(1.15rem, 3.5vw, 1.45rem);
   font-weight: 600;
-  color: #666;
+  color: #4a4540;
   letter-spacing: 0.04em;
-  padding-top: 0.15rem;
+  line-height: 1.45;
 }
 .kana {
   font-size: clamp(1.15rem, 3.5vw, 1.45rem);

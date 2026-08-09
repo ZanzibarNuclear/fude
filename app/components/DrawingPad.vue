@@ -296,12 +296,7 @@ defineExpose({ clear, undo, strokeCount, strokes })
         Clear
       </button>
     </div>
-    <p v-if="!readonly && !compact" class="tip">
-      {{ tip || (showGhost ? 'Trace over the ghost.' : 'Optional — stylus or finger. Paper is fine too.') }}
-    </p>
-    <p v-else-if="readonly && !compact && !strokeCount" class="tip">
-      No drawing this time (paper is fine).
-    </p>
+    <p v-if="!readonly && !compact && tip" class="tip">{{ tip }}</p>
   </div>
 </template>
 

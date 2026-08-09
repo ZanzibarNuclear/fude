@@ -25,7 +25,7 @@ Open the app → **Settings** → paste your WaniKani API token → **Save & syn
    - 音読み / 訓読み in hiragana
    - ことば — a few vocab **readings** in hiragana only
 4. Write on **paper** with a pencil.
-5. **Reveal** → character + stroke order → self-grade Again / Hard / Good.
+5. **Reveal** → character + stroke order → self-grade 正解 / 大変 / ダメ.
 
 Progress and catalog are stored in **Neon Postgres** (`DATABASE_URL`). Sync still only _reads_ from WaniKani.
 
@@ -44,5 +44,6 @@ python3 analysis/reset_analysis.py --force
 
 ## Docs
 
-- [Writing app plan](./docs/PLAN_2_WRITING_APP.md)
+- [Writing app functional contract](./docs/writing-app-contract.md) — product behavior / requirements
+- [Neon setup](./docs/neon-setup.md)
 - [Reset analysis report](./analysis/RESET_ANALYSIS.md)

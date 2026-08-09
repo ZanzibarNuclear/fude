@@ -1,0 +1,305 @@
+# 書き方練習 — Functional contract
+
+Contract for **what the writing app must do**, independent of implementation.
+Source of truth for product behavior; when code and this doc disagree, either fix the code or amend this contract.
+
+---
+
+## 1. Purpose
+
+**書き方練習 (Fude)** helps the user learn **how to write** WaniKani kanji by hand (stylus, finger, or paper).
+
+| In scope | Out of scope |
+| --- | --- |
+| Stroke order and handwriting practice | Replacing WaniKani for meanings/readings study |
+| Local writing SRS (when due to write) | Writing progress back to WaniKani |
+| Optional on-screen drawing | Handwriting recognition / auto-grading of ink |
+| WK catalog as content source (read-only) | English as the primary review cue |
+| Self-grade of **recall** on reviews | Auto-scoring of stroke quality |
+
+WaniKani remains the system of record for **what** a character means and how it is read. This app focuses on **forming the character**.
+
+Paper remains fully valid: on-screen ink is optional coaching, not a requirement to progress.
+
+---
+
+## 2. Surfaces
+
+| Surface | Role |
+| --- | --- |
+| **Home** | Status; start **Reviews** or **New Kanji** |
+| **Settings** | WaniKani API token; sync catalog; optional progress reset |
+| **New Kanji session** | Lesson → workbook practice for unenrolled kanji |
+| **Review session** | Recall writing from kana clues; self-grade |
+
+Session chrome:
+
+1. **Quit** abandons the current card **without** completing or grading it.
+2. New-kanji **lesson** and **practice** use a **wider** layout than home (workbook + side-by-side study).
+
+---
+
+## 3. Content
+
+### 3.1 Catalog
+
+1. Kanji and supporting vocab come from the **WaniKani API** (read-only pull into app storage).
+2. **New** kanji order follows WK **level**, then **lesson position**.
+3. Writing curriculum is **independent of WK forgetfulness** — it starts from the beginning of the catalog order for items not yet enrolled in *this* app’s SRS, not from the user’s WK review queue.
+4. The app **never** POSTs assignments, reviews, or progress to WaniKani.
+
+### 3.2 Why clues work this way
+
+- English is a WK-style **meaning** cue; for **writing**, readings and words that use the character are closer to real Japanese recall of form.
+- Vocab must appear as **kana only**. Showing compounds with kanji (e.g. `水泳`) would print shapes related to the target and spoil the exercise.
+- On and kun are listed **separately** so reading knowledge can be used without seeing the glyph.
+
+### 3.3 Clue construction
+
+Shown on **lesson** (reference, glyph also visible) and **review prompt** (glyph hidden).
+
+From a WK **kanji** subject:
+
+| Clue line | Source | Transform |
+| --- | --- | --- |
+| 音読み | `readings` with type onyomi | To **hiragana**; unique values |
+| 訓読み | `readings` with type kunyomi | To **hiragana**; unique values |
+| ことば | Up to ~4 amalgamation **vocabulary** subjects | Primary **reading** only, hiragana; prefer same/nearby level; skip empty readings |
+
+Rules:
+
+- **No English** and **no kanji glyphs** in the clue itself.
+- If only on or only kun exists, show only the sections that exist.
+- Nanori may be omitted.
+- **Lesson** may show primary English meanings next to the large glyph (orientation).
+- **Review reveal** may show meanings under the glyph so the user can confirm the intended character when readings are ambiguous.
+
+### 3.4 Stroke order
+
+- Diagrams from **KanjiVG** (attribution required in the product).
+- User can **Play**, **Step**, or show **All** strokes.
+- Before interaction, the character may appear as a **ghost** (full shape, low opacity).
+
+---
+
+## 4. Home
+
+| Metric / control | Meaning |
+| --- | --- |
+| Reviews due | Enrolled in writing SRS and available now |
+| Completed today | First writing enrollment today |
+| In progress | Enrolled, not burned |
+| New remaining | Catalog kanji not yet enrolled in writing SRS |
+| Burned | Highest writing stage |
+| **Reviews** | Review session (enabled when due count &gt; 0) |
+| **New Kanji** | Learn session (enabled when new remaining &gt; 0) |
+
+Requires API token and synced catalog before sessions are useful.
+
+---
+
+## 5. Sessions
+
+Sessions are **split**:
+
+| Mode | Queue |
+| --- | --- |
+| **Reviews** | Enrolled items with `available_at <= now`, not burned; may be shuffled |
+| **New Kanji** | All catalog kanji not yet enrolled, in WK level / lesson order; user may stop anytime |
+
+There is no single mixed queue that forces “reviews first then a cap of N new” in one run — the user chooses the mode from home. New queue is **not** capped at 10; exit whenever.
+
+---
+
+## 6. New Kanji flow
+
+```
+Lesson (see + short trace) → Practice workbook → Next | Finish | Quit
+```
+
+### 6.1 Lesson
+
+**Goal:** Introduce the character before freehand drills.
+
+| Must show | Behavior |
+| --- | --- |
+| Large kanji glyph | Character under study |
+| Meanings (if available) | Orientation only |
+| Reading / vocab clues | §3.3 |
+| Stroke order | Play / Step / All |
+| Single **trace** pad | Ghost under ink; optional drawing |
+| **Practice** | Go to workbook (**does not** enroll) |
+| **Quit** | Leave; item stays **new** |
+
+### 6.2 Practice (workbook)
+
+**Goal:** Paper-workbook style drills. **No** readings, **no** grade of ink.
+
+| Region | Content |
+| --- | --- |
+| Header | Practice label, level, optional queue position; glyph for reference |
+| Upper left | Stroke order (same size class as lesson) |
+| Upper right | **Trace**: two rows of ghost-backed squares |
+| Below | **Practice**: one row of empty squares spanning content width |
+| Cell size | ~half the lesson single pad, to reduce scrolling |
+
+| Control | Effect |
+| --- | --- |
+| **Clear** | Wipe ink on **all** squares; stay on page; ghosts remain |
+| **Next** | **Complete** (enroll) → next item’s **lesson** (or session done) |
+| **Finish** | **Complete** (enroll) → **home** |
+| **Quit** | Leave **without** complete; still new |
+
+### 6.3 Enrollment (Next / Finish only)
+
+1. Item becomes **enrolled** in local writing SRS.
+2. Stage **Apprentice 1** (first review stage).
+3. **Due immediately** for Reviews (same-day reinforce).
+4. First **review** grade is the first real SRS step after that.
+
+Opening a lesson or drawing without Next/Finish must **not** enroll.
+
+---
+
+## 7. Review flow
+
+```
+Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade → next due
+```
+
+### 7.1 Prompt
+
+| Must show | Must not show |
+| --- | --- |
+| Clues only (§3.3) | Target kanji glyph |
+| Optional blank freehand pad | Stroke diagram (until reveal) |
+| **Reveal** | — |
+
+### 7.2 Reveal
+
+| Must show | Behavior |
+| --- | --- |
+| Prior writing (if any) | Read-only |
+| Stroke order | Compare to writing |
+| Optional meanings | Confirm identity if readings ambiguous |
+| Self-grade | **正解** / **大変** / **ダメ** |
+
+Then next due review or session complete. **Quit** mid-card applies **no** grade.
+
+---
+
+## 8. Drawing (functional)
+
+1. Pads accept pointer input (mouse, pen, touch) where available.
+2. **Ghost**: faint full-character guide under ink (KanjiVG when available).
+3. Workbook cells are compact (ink only; no per-cell undo required).
+4. Standalone pads (lesson trace, review) may offer undo/clear for that pad.
+5. Ink is **ephemeral** — not required to persist or drive SRS.
+6. Progress is never blocked solely because the user did not draw.
+
+---
+
+## 9. Writing SRS
+
+Local ladder, independent of the user’s WaniKani account SRS. Progress lives only in the app database.
+
+### 9.1 Lifecycle
+
+| State | Rule |
+| --- | --- |
+| **New** | Not enrolled — still in New Kanji queue |
+| **Enrolled** | Completed new practice via **Next** / **Finish** |
+| **Due** | Enrolled, stage 1–8, `available_at <= now` |
+| **Burned** | Stage 9; out of review queue |
+
+### 9.2 Stages and intervals
+
+Stage names are WK-flavored labels. **Interval hours** apply to the stage you **land on** after a grade (used when scheduling `available_at`):
+
+| Stage | Name | Hours until next due (after landing here) |
+| --- | --- | --- |
+| 1 | Apprentice 1 | 4 |
+| 2 | Apprentice 2 | 8 |
+| 3 | Apprentice 3 | 24 |
+| 4 | Apprentice 4 | 48 |
+| 5 | Guru 1 | 168 (~1 week) |
+| 6 | Guru 2 | 336 (~2 weeks) |
+| 7 | Master | 720 (~1 month) |
+| 8 | Enlightened | 2880 (~4 months) |
+| 9 | Burned | never due |
+
+Scheduling snaps `available_at` down to the hour (minutes/seconds cleared).
+
+### 9.3 First completion (Next / Finish on new practice)
+
+When an item has **never** been graded before (`correctCount + incorrectCount === 0`):
+
+- Set stage **1** (Apprentice 1).
+- Set `available_at` to **now** (due for Reviews immediately).
+- **Do not** run the normal “Good advances stage” step yet — the next review is the first real SRS move.
+- (Internally this path still records a grade of `good` for counting; the stage effect is fixed to “enroll at 1, due now”.)
+
+### 9.4 Review grades (after enrollment)
+
+UI labels → internal grade: **正解** → `good`, **大変** → `hard`, **ダメ** → `again`.
+
+| Button | Stage change | Next due |
+| --- | --- | --- |
+| **正解** | `stage = min(9, stage + 1)` | Interval for the **new** stage (table above). 正解 at 8 → stage 9 burned. |
+| **大変** | **No change** (stage stays put) | **Half** of the current stage’s interval hours, minimum **4 hours** |
+| **ダメ** | `stage = max(1, stage - 1)` | Interval for the **resulting** stage (moves **backward** one step, then reschedules from there) |
+
+Examples (already enrolled):
+
+- Stage 3 + **正解** → stage 4, due in 48h.  
+- Stage 3 + **大変** → stage 3, due in `max(4, 24/2)` = 12h.  
+- Stage 3 + **ダメ** → stage 2, due in 8h.  
+- Stage 1 + **ダメ** → stage 1 (floor), due in 4h.
+
+### 9.5 Counters
+
+- **正解** and **大変** increment `correctCount`.  
+- **ダメ** increments `incorrectCount`.  
+- “Enrolled / in SRS” for home and New queue is “has at least one graded answer” (`correctCount + incorrectCount > 0`).
+
+---
+
+## 10. Settings
+
+1. Set/update **WaniKani API token**.
+2. **Sync catalog** from WK (read-only).
+3. **Reset writing progress** (all or from a level upward) without deleting the catalog.
+
+---
+
+## 11. Product constraints
+
+| Constraint | Intent |
+| --- | --- |
+| Personal tool | No multi-user product requirements |
+| Stylus-friendly | Lesson and practice usable on a pen display |
+| KanjiVG attribution | Visible in the product |
+| Optional ink | Paper always acceptable |
+
+---
+
+## 12. Acceptance snapshots
+
+1. **New → Quit** on lesson or practice → same kanji still under New Kanji.  
+2. **New → Practice → Next** → leaves New; due under Reviews.  
+3. **New → Practice → Finish** → home; enrolled and due.  
+4. **Practice** shows **no** on/kun/ことば; lesson and review prompt still use §3.3.  
+5. **Clear** empties all practice squares without navigating away.  
+6. **Review** prompt never shows the target kanji before Reveal.  
+7. Sync never uploads writing progress.  
+8. Clues are hiragana-only readings; no English/kanji in the clue block.  
+9. Review **正解** advances stage; **ダメ** decreases stage (min 1); **大変** keeps stage and shortens wait.
+
+---
+
+## 13. Changelog
+
+| Date | Change |
+| --- | --- |
+| 2026-08-08 | Initial contract; SRS section expanded to match coded intervals and grades; non-goals removed. |
+| 2026-08-08 | Review grade labels: 正解 / 大変 / ダメ. |

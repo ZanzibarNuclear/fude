@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { buildClue, primaryMeanings } from '~/utils/clues'
-import { stageName, type Grade } from '~/utils/srs'
+import { type Grade } from '~/utils/srs'
 import type { CardKind, SessionCard, WritingClue } from '~/utils/types'
 
 useHead({ title: '書き方練習' })
@@ -37,6 +37,8 @@ const error = ref('')
 const sessionStats = ref({ good: 0, hard: 0, again: 0, lessons: 0 })
 const padStrokeCount = ref(0)
 const advancing = ref(false)
+/** True while review grade is saving to the DB and the next card loads. */
+const grading = ref(false)
 const workbookRef = ref<{ clearAll: () => void } | null>(null)
 
 function clearWorkbook() {
@@ -53,9 +55,6 @@ const clue = computed<WritingClue | null>(() => {
   return buildClue(kanji.value, vocabMap.value)
 })
 const meanings = computed(() => (kanji.value ? primaryMeanings(kanji.value) : []))
-const assignment = computed(() =>
-  current.value ? db.get(current.value.subjectId) : undefined,
-)
 
 /** Stable across a card so drawing is not wiped mid-card. */
 const padKey = computed(
@@ -166,18 +165,23 @@ function reveal() {
 }
 
 /**
- * Self-grade (reviews only). First grade after a lesson enrolls at Apprentice 1
- * and is due immediately. Later grades use normal SRS.
+ * Self-grade (reviews only). Writes SRS progress to the database, then loads
+ * the next due card (or done). Later grades use normal SRS intervals.
  */
 async function grade(g: Grade) {
-  if (!current.value) return
-  await db.grade(current.value.subjectId, g)
-  if (g === 'good') sessionStats.value.good++
-  else if (g === 'hard') sessionStats.value.hard++
-  else sessionStats.value.again++
+  if (!current.value || grading.value) return
+  grading.value = true
+  try {
+    await db.grade(current.value.subjectId, g)
+    if (g === 'good') sessionStats.value.good++
+    else if (g === 'hard') sessionStats.value.hard++
+    else sessionStats.value.again++
 
-  index.value++
-  await showCard()
+    index.value++
+    await showCard()
+  } finally {
+    grading.value = false
+  }
 }
 
 async function init() {
@@ -246,7 +250,7 @@ onMounted(() => {
         </h1>
         <p class="muted">
           <template v-if="mode === 'review'">
-            Good {{ sessionStats.good }} · Meh {{ sessionStats.hard }} · Repeat
+            正解 {{ sessionStats.good }} · 大変 {{ sessionStats.hard }} · ダメ
             {{ sessionStats.again }}
           </template>
           <template v-else>
@@ -353,14 +357,6 @@ onMounted(() => {
 
       <!-- Review: clue → write → reveal → grade -->
       <div v-else-if="isReviewWrite" class="card stack tight">
-        <p class="meta">
-          Review
-          <template v-if="assignment && assignment.srsStage >= 1">
-            · {{ stageName(assignment.srsStage) }}
-          </template>
-          · L{{ kanji.data.level }}
-        </p>
-
         <PromptCard v-if="phase === 'prompt' && clue" :clue="clue" />
 
         <DrawingPad
@@ -385,16 +381,19 @@ onMounted(() => {
           <div class="compare">
             <StrokeOrderDiagram :character="characters" />
           </div>
-          <p class="grade-prompt">How did your writing look?</p>
-          <div class="row grade-row">
+          <div v-if="grading" class="grade-busy" aria-live="polite" aria-busy="true">
+            <div class="spinner" aria-hidden="true" />
+            <span class="muted">Saving…</span>
+          </div>
+          <div v-else class="row grade-row">
             <button type="button" class="btn btn-good btn-lg" @click="grade('good')">
-              Good
+              正解
             </button>
             <button type="button" class="btn btn-hard btn-lg" @click="grade('hard')">
-              Meh
+              大変
             </button>
             <button type="button" class="btn btn-again btn-lg" @click="grade('again')">
-              Repeat
+              ダメ
             </button>
           </div>
         </template>
@@ -453,15 +452,31 @@ onMounted(() => {
   padding-top: 0.35rem;
   border-top: 1px solid var(--border, #e6e2dc);
 }
-.grade-prompt {
-  text-align: center;
-  margin: 0.15rem 0 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
 .grade-row {
   justify-content: center;
-  margin-top: 0.15rem;
+  margin-top: 0.35rem;
+}
+.grade-busy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  min-height: 3rem;
+  margin-top: 0.35rem;
+}
+.spinner {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2.5px solid #e6e2dc;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .lesson-actions,
 .practice-actions {
