@@ -62,3 +62,17 @@ export interface SessionCard {
   kind: CardKind
   subjectId: number
 }
+
+/** Hourly upcoming-review forecast (next 48h; excludes already-due). */
+export interface ForecastHourBucket {
+  /** ISO start of the hour (UTC). */
+  hour: string
+  count: number
+}
+
+export interface ForecastResponse {
+  from: string
+  until: string
+  hours: ForecastHourBucket[]
+  total: number
+}

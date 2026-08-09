@@ -93,8 +93,11 @@ Rules:
 | Burned | Highest writing stage |
 | **Reviews** | Review session (enabled when due count &gt; 0) |
 | **New Kanji** | Learn session (enabled when new remaining &gt; 0) |
+| **Next 48 hours** | Forecast of *upcoming* reviews (`available_at` after now, within 48h), grouped by local day; expand a day for per-hour totals |
 
 Requires API token and synced catalog before sessions are useful.
+
+The forecast is a **heads-up only** (already-due items stay in **Reviews due**, not double-counted in the forecast). Aggregation runs on the server by hour so the home page does not re-scan full assignment rows for this widget.
 
 ---
 
@@ -303,3 +306,4 @@ Examples (already enrolled):
 | --- | --- |
 | 2026-08-08 | Initial contract; SRS section expanded to match coded intervals and grades; non-goals removed. |
 | 2026-08-08 | Review grade labels: 正解 / 大変 / ダメ. |
+| 2026-08-08 | Home: 48h upcoming-review forecast (day groups, hour drilldown). |

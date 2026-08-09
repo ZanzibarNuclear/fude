@@ -1,7 +1,9 @@
 <script setup lang="ts">
-useHead({ title: '書き方練習' })
+import type { ForecastResponse } from "~/utils/types";
 
-const { settings, ready: settingsReady } = useSettings()
+useHead({ title: "書き方練習" });
+
+const { settings, ready: settingsReady } = useSettings();
 const {
   summary,
   kanjiSorted,
@@ -9,87 +11,145 @@ const {
   syncError,
   sync,
   ready: catalogReady,
-} = useWkCatalog()
-const db = useWritingDb()
+} = useWkCatalog();
+const db = useWritingDb();
 
-const loadError = ref<string | null>(null)
-const autoSyncTried = ref(false)
+const loadError = ref<string | null>(null);
+const autoSyncTried = ref(false);
 
-const hasCatalog = computed(() => (summary.value.kanjiCount ?? 0) > 0)
+const hasCatalog = computed(() => (summary.value.kanjiCount ?? 0) > 0);
 
 const booting = computed(
   () => !settingsReady.value || !catalogReady.value || !db.ready.value,
-)
+);
 
-const loading = computed(() => booting.value || (syncing.value && !hasCatalog.value))
+const loading = computed(
+  () => booting.value || (syncing.value && !hasCatalog.value),
+);
 
-const reviewsDue = computed(() => db.reviewsDue())
-const started = computed(() => db.startedIds())
-const remainingNew = computed(() =>
-  kanjiSorted.value.filter((k) => !started.value.has(k.id)).length,
-)
+const reviewsDue = computed(() => db.reviewsDue());
+const started = computed(() => db.startedIds());
+const remainingNew = computed(
+  () => kanjiSorted.value.filter((k) => !started.value.has(k.id)).length,
+);
+
+const forecast = ref<ForecastResponse | null>(null);
+const forecastLoading = ref(false);
+
+async function loadForecast() {
+  if (!settings.value.token) {
+    forecast.value = null;
+    return;
+  }
+  forecastLoading.value = true;
+  try {
+    forecast.value = await $fetch<ForecastResponse>(
+      "/api/assignments/forecast",
+    );
+  } catch (e) {
+    console.warn("Failed to load review forecast", e);
+    forecast.value = null;
+  } finally {
+    forecastLoading.value = false;
+  }
+}
+
+// Reload when catalog is ready, and whenever due schedules change (after grades).
+watch(
+  [
+    () => db.ready.value,
+    () => settings.value.token,
+    () => hasCatalog.value,
+    () =>
+      db
+        .list()
+        .filter((a) => a.srsStage >= 1 && a.srsStage < 9)
+        .map((a) => a.availableAt ?? "")
+        .join("|"),
+  ],
+  ([ready, token, catalog]) => {
+    if (!ready || !token || !catalog) return;
+    void loadForecast();
+  },
+  { immediate: true },
+);
+
 /** First graded practice today (startedAt set on first grade). */
 const completedToday = computed(() => {
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-  const end = new Date(start)
-  end.setDate(end.getDate() + 1)
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
   return db.list().filter((a) => {
-    if (!a.startedAt) return false
-    if ((a.correctCount ?? 0) + (a.incorrectCount ?? 0) <= 0) return false
-    const t = new Date(a.startedAt).getTime()
-    return t >= start.getTime() && t < end.getTime()
-  }).length
-})
-const inProgress = computed(() =>
-  db
-    .list()
-    .filter(
-      (a) =>
-        (a.correctCount ?? 0) + (a.incorrectCount ?? 0) > 0 &&
-        a.srsStage > 0 &&
-        a.srsStage < 9,
-    ).length,
-)
-const burned = computed(() => db.list().filter((a) => a.srsStage >= 9).length)
+    if (!a.startedAt) return false;
+    if ((a.correctCount ?? 0) + (a.incorrectCount ?? 0) <= 0) return false;
+    const t = new Date(a.startedAt).getTime();
+    return t >= start.getTime() && t < end.getTime();
+  }).length;
+});
+const inProgress = computed(
+  () =>
+    db
+      .list()
+      .filter(
+        (a) =>
+          (a.correctCount ?? 0) + (a.incorrectCount ?? 0) > 0 &&
+          a.srsStage > 0 &&
+          a.srsStage < 9,
+      ).length,
+);
+const burned = computed(() => db.list().filter((a) => a.srsStage >= 9).length);
 
 const canReview = computed(
-  () => Boolean(settings.value.token) && hasCatalog.value && reviewsDue.value.length > 0,
-)
+  () =>
+    Boolean(settings.value.token) &&
+    hasCatalog.value &&
+    reviewsDue.value.length > 0,
+);
 const canNew = computed(
-  () => Boolean(settings.value.token) && hasCatalog.value && remainingNew.value > 0,
-)
+  () =>
+    Boolean(settings.value.token) && hasCatalog.value && remainingNew.value > 0,
+);
 
 const needsToken = computed(
   () => settingsReady.value && !settings.value.token && !loading.value,
-)
+);
 
 const showError = computed(() => {
-  if (loading.value || needsToken.value) return false
-  if (syncError.value && !hasCatalog.value) return true
-  if (loadError.value) return true
-  return false
-})
+  if (loading.value || needsToken.value) return false;
+  if (syncError.value && !hasCatalog.value) return true;
+  if (loadError.value) return true;
+  return false;
+});
 
 const errorMessage = computed(
-  () => loadError.value || syncError.value || 'Something went wrong loading your data.',
-)
+  () =>
+    loadError.value ||
+    syncError.value ||
+    "Something went wrong loading your data.",
+);
 
 watch(
-  [settingsReady, catalogReady, () => settings.value.token, () => hasCatalog.value],
+  [
+    settingsReady,
+    catalogReady,
+    () => settings.value.token,
+    () => hasCatalog.value,
+  ],
   async ([sReady, cReady, token, catalog]) => {
-    if (!sReady || !cReady || !db.ready.value) return
-    if (!token || catalog || syncing.value || autoSyncTried.value) return
-    autoSyncTried.value = true
-    loadError.value = null
+    if (!sReady || !cReady || !db.ready.value) return;
+    if (!token || catalog || syncing.value || autoSyncTried.value) return;
+    autoSyncTried.value = true;
+    loadError.value = null;
     try {
-      await sync(token as string)
+      await sync(token as string);
     } catch (e) {
-      loadError.value = e instanceof Error ? e.message : 'Failed to sync catalog'
+      loadError.value =
+        e instanceof Error ? e.message : "Failed to sync catalog";
     }
   },
   { immediate: true },
-)
+);
 </script>
 
 <template>
@@ -105,10 +165,14 @@ watch(
         <h1>書き方練習</h1>
       </header>
 
-      <div v-if="loading" class="card loading-card" aria-busy="true" aria-live="polite">
+      <div
+        v-if="loading"
+        class="card loading-card"
+        aria-busy="true"
+        aria-live="polite">
         <div class="spinner" aria-hidden="true" />
         <p class="muted" style="margin: 0">
-          {{ syncing ? 'Syncing catalog from WaniKani…' : 'Loading…' }}
+          {{ syncing ? "Syncing catalog from WaniKani…" : "Loading…" }}
         </p>
       </div>
 
@@ -156,29 +220,40 @@ watch(
           <NuxtLink
             v-if="canReview"
             to="/session?mode=review"
-            class="btn btn-primary btn-lg home-btn"
-          >
+            class="btn btn-primary btn-lg home-btn">
             Reviews
           </NuxtLink>
-          <button v-else type="button" class="btn btn-primary btn-lg home-btn" disabled>
+          <button
+            v-else
+            type="button"
+            class="btn btn-primary btn-lg home-btn"
+            disabled>
             Reviews
           </button>
 
           <NuxtLink
             v-if="canNew"
             to="/session?mode=new"
-            class="btn btn-primary btn-lg home-btn"
-          >
+            class="btn btn-primary btn-lg home-btn">
             New Kanji
           </NuxtLink>
-          <button v-else type="button" class="btn btn-primary btn-lg home-btn" disabled>
+          <button
+            v-else
+            type="button"
+            class="btn btn-primary btn-lg home-btn"
+            disabled>
             New Kanji
           </button>
         </div>
 
+        <div v-if="hasCatalog && settings.token" class="forecast-slot">
+          <ReviewForecast :forecast="forecast" :loading="forecastLoading" />
+        </div>
+
         <p v-if="!hasCatalog && settings.token" class="muted catalog-hint">
           No catalog yet —
-          <NuxtLink to="/settings">Settings</NuxtLink> → Save &amp; sync catalog.
+          <NuxtLink to="/settings">Settings</NuxtLink> → Save &amp; sync
+          catalog.
         </p>
       </template>
     </div>
@@ -215,6 +290,9 @@ watch(
   justify-content: center;
   gap: 0.75rem;
   margin-top: 0.35rem;
+}
+.forecast-slot {
+  margin-top: 3rem;
 }
 .home-btn {
   text-decoration: none;
