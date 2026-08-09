@@ -20,8 +20,13 @@ const props = withDefaults(
     tip?: string
     /** Cell mode: no toolbar/tip; fills parent width. */
     compact?: boolean
+    /**
+     * When false, hide the default “Your writing” caption in readonly mode
+     * (parent may supply layout chrome).
+     */
+    showReadonlyLabel?: boolean
   }>(),
-  { size: 280, readonly: false, compact: false },
+  { size: 280, readonly: false, compact: false, showReadonlyLabel: true },
 )
 
 const emit = defineEmits<{
@@ -258,7 +263,9 @@ defineExpose({ clear, strokeCount, strokes })
       'is-compact': compact,
     }"
   >
-    <p v-if="readonly && !compact" class="pad-label">Your writing</p>
+    <p v-if="readonly && !compact && showReadonlyLabel" class="pad-label">
+      Your writing
+    </p>
     <div
       class="surface"
       :style="compact ? undefined : { width: `${size}px` }"
@@ -280,9 +287,17 @@ defineExpose({ clear, strokeCount, strokes })
         @pointercancel="onPointerUp"
       />
     </div>
-    <div v-if="!readonly && !compact" class="toolbar">
-      <span class="muted">{{ strokeCount }} stroke{{ strokeCount === 1 ? '' : 's' }}</span>
-      <button type="button" class="btn btn-ghost" :disabled="!strokeCount" @click="clear">
+    <div v-if="!compact" class="toolbar">
+      <span class="muted"
+        >{{ strokeCount }} stroke{{ strokeCount === 1 ? "" : "s" }}</span
+      >
+      <button
+        v-if="!readonly"
+        type="button"
+        class="btn btn-ghost"
+        :disabled="!strokeCount"
+        @click="clear"
+      >
         Clear
       </button>
     </div>

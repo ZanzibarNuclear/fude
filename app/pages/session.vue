@@ -55,11 +55,12 @@ const meanings = computed(() =>
   kanji.value ? primaryMeanings(kanji.value) : [],
 );
 
-/** Stable across a card so drawing is not wiped mid-card; includes phase for post-grade practice. */
-const padKey = computed(
-  () =>
-    `${current.value?.subjectId ?? ""}-${index.value}-${phase.value}`,
+/** Per card — phase must not be included so review ink survives prompt → reveal. */
+const cardKey = computed(
+  () => `${current.value?.subjectId ?? ""}-${index.value}`,
 );
+/** Fresh workbook when entering practice (new or after hard/wrong). */
+const practiceKey = computed(() => `${cardKey.value}-practice`);
 
 const isReviewWrite = computed(
   () =>
@@ -310,10 +311,9 @@ onMounted(() => {
           <div class="lesson-trace-col">
             <p class="lesson-trace-label">Trace</p>
             <DrawingPad
-              :reset-key="`lesson-${padKey}`"
+              :reset-key="`lesson-${cardKey}`"
               :size="220"
-              :ghost-character="characters"
-              tip="Trace the ghost — match the stroke order." />
+              :ghost-character="characters" />
           </div>
         </div>
         <div class="row lesson-actions">
@@ -336,7 +336,7 @@ onMounted(() => {
         <div class="practice-head">
           <div class="practice-glyph">{{ characters }}</div>
         </div>
-        <PracticeWorkbook :character="characters" :reset-key="padKey" />
+        <PracticeWorkbook :character="characters" :reset-key="practiceKey" />
         <div class="row practice-actions">
           <button
             type="button"
@@ -348,40 +348,42 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Review: clue → write → reveal → grade -->
+      <!-- Review: same page for write + reveal (pad stays; stroke order appears beside it) -->
       <div v-else-if="isReviewWrite" class="card stack tight">
         <PromptCard
-          v-if="phase === 'prompt' && clue"
-          :key="`review-clue-${padKey}`"
+          v-if="clue"
+          :key="`review-clue-${cardKey}`"
           :clue="clue"
           :meanings="meanings"
           english="emergency" />
 
-        <DrawingPad
+        <!-- Fixed pad size so ink coordinates do not shift on Check Answer. -->
+        <div
           class="after-clues"
-          :reset-key="padKey"
-          :size="260"
-          :readonly="phase === 'reveal'"
-          @strokes="padStrokeCount = $event.length" />
-
-        <template v-if="phase === 'prompt'">
-          <button
-            type="button"
-            class="btn btn-primary btn-lg"
-            style="align-self: center"
-            @click="reveal">
-            Reveal
-          </button>
-        </template>
-
-        <template v-else>
-          <div class="compare">
-            <div class="glyph glyph-reveal">{{ characters }}</div>
-            <p v-if="meanings.length" class="meanings">
-              {{ meanings.join(" · ") }}
-            </p>
+          :class="phase === 'reveal' ? 'review-compare' : 'review-write'">
+          <div class="review-compare-col">
+            <DrawingPad
+              :reset-key="cardKey"
+              :size="220"
+              :readonly="phase === 'reveal'"
+              :show-readonly-label="false"
+              @strokes="padStrokeCount = $event.length" />
+          </div>
+          <div v-if="phase === 'reveal'" class="review-compare-col">
             <StrokeOrderDiagram :character="characters" />
           </div>
+        </div>
+
+        <button
+          v-if="phase === 'prompt'"
+          type="button"
+          class="btn btn-primary btn-lg"
+          style="align-self: center"
+          @click="reveal">
+          Check Answer
+        </button>
+
+        <template v-else>
           <div
             v-if="grading"
             class="grade-busy"
@@ -457,27 +459,31 @@ onMounted(() => {
   font-weight: 500;
   margin: 0;
 }
-.meanings {
-  text-align: center;
-  color: var(--muted);
-  margin: 0;
-  font-size: 0.95rem;
+.review-write {
+  display: flex;
+  justify-content: center;
 }
-.glyph-reveal {
-  font-size: clamp(2.5rem, 12vw, 3.75rem);
-  margin-bottom: 0.15rem;
+.review-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.25rem;
+  justify-content: center;
+  align-items: flex-start;
 }
-.compare {
+.review-compare-col {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.35rem;
-  padding-top: 0.35rem;
-  border-top: 1px solid var(--border, #e6e2dc);
+  min-width: 0;
+  flex: 0 1 auto;
 }
 .grade-row {
   justify-content: center;
+  align-items: center;
+  gap: 0.65rem;
   margin-top: 0.35rem;
+  flex-wrap: wrap;
 }
 .grade-busy {
   display: flex;

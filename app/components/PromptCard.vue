@@ -123,28 +123,22 @@ function revealEnglish() {
   align-items: baseline;
 }
 .label {
-  font-size: clamp(1.15rem, 3.5vw, 1.45rem);
-  font-weight: 600;
+  font-size: clamp(0.95rem, 2.8vw, 1.1rem);
+  font-weight: 700;
   color: #4a4540;
   letter-spacing: 0.04em;
   line-height: 1.45;
 }
 .kana,
 .meanings-text {
-  font-size: clamp(1.15rem, 3.5vw, 1.45rem);
+  font-size: clamp(0.95rem, 2.8vw, 1.1rem);
   line-height: 1.45;
   margin: 0;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.02em;
 }
-.english-row .label {
-  font-size: clamp(0.95rem, 2.8vw, 1.15rem);
-  color: var(--muted, #6b6560);
-}
 .meanings-text {
-  font-size: clamp(1rem, 3vw, 1.25rem);
   color: var(--muted, #6b6560);
-  font-weight: 500;
 }
 .english-reveal {
   appearance: none;

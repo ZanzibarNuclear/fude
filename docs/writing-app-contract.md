@@ -79,7 +79,7 @@ Rules:
 ### 3.4 Stroke order
 
 - Diagrams from **KanjiVG** (attribution required in the product).
-- Animation **auto-plays** when a lesson or review reveal shows the diagram; user can still **Play**, **Step**, or show **All**.
+- Animation **auto-plays** when a lesson or review reveal shows the diagram; compact **Play** / **Step** icon controls remain (no All).
 - Pace is configurable in Settings: **fast** 0.5s, **medium** 1s (default), **slow** 1.5s per stroke.
 - Before Play starts, the character may appear as a **ghost** (full shape, low opacity).
 
@@ -132,7 +132,7 @@ Lesson (see + short trace) → Practice workbook → Done (enroll + next) | Quit
 | Large kanji glyph | Character under study |
 | Meanings (if available) | Orientation only |
 | Reading / vocab clues | §3.3 |
-| Stroke order | Play / Step / All |
+| Stroke order | Play / Step (icons) |
 | Single **trace** pad | Ghost under ink; optional drawing |
 | **Practice** | Go to workbook (**does not** enroll) |
 | **Quit** | Leave; item stays **new** |
@@ -168,7 +168,7 @@ Opening a lesson or drawing without **Done** must **not** enroll.
 ## 7. Review flow
 
 ```
-Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade
+Prompt (clue, kanji hidden) → write (optional) → Check Answer → self-grade
   → 正解: next due
   → 大変 / ダメ: practice workbook → Done (next review or home)
 ```
@@ -178,19 +178,21 @@ Prompt (clue, kanji hidden) → write (optional) → Reveal → self-grade
 | Must show | Must not show |
 | --- | --- |
 | Kana clues (§3.3) | Target kanji glyph |
-| Optional blank freehand pad | Stroke diagram (until reveal) |
+| Optional blank freehand pad | Stroke diagram (until check) |
 | **Meaning** label + **Reveal** (meanings replace the button; no hide) | Meaning forced open |
-| **Reveal** | — |
+| **Check Answer** | — |
 
-### 7.2 Reveal
+### 7.2 Check Answer (same card — not a separate page)
 
-| Must show | Behavior |
+Clues and ink stay visible. **Check Answer** keeps the same pad size (so ink does not shift) and lays out:
+
+| Region | Content |
 | --- | --- |
-| Prior writing (if any) | Read-only |
-| Target glyph | Confirm what was quizzed |
-| English meanings | Confirm identity if readings were ambiguous |
-| Stroke order | Compare to writing |
-| Self-grade | **正解** / **大変** / **ダメ** |
+| Top | Same clue block as prompt (including any emergency Meaning) |
+| Side-by-side | **Your writing** (left, read-only, stroke count) · **Stroke order** (right, auto-plays; no second meanings block) |
+| Below | Self-grade **正解** / **大変** / **ダメ** |
+
+No full-screen swap; compact side-by-side compare.
 
 ### 7.3 After grade
 
@@ -305,7 +307,7 @@ Examples (already enrolled):
 2. **New → Practice → Done** → leaves New; due under Reviews; next lesson (or session complete).  
 3. **New → Practice → Quit** → still new (not enrolled).  
 4. **Practice** shows **no** on/kun/ことば; lesson and review prompt still use §3.3.  
-5. **Review** prompt never shows the target kanji before Reveal.  
+5. **Review** prompt never shows the target kanji before **Check Answer**.  
 6. Sync never uploads writing progress.  
 7. Clues are hiragana-only readings; no English/kanji in the clue block.  
 8. Review **正解** advances stage; **ダメ** decreases stage (min 1); **大変** keeps stage and shortens wait.
@@ -324,3 +326,4 @@ Examples (already enrolled):
 | 2026-08-09 | Settings UX: masked token + pencil, auto-save stroke speed, Clear Progress. |
 | 2026-08-09 | Review: 大変/ダメ opens reinforce practice before next due. |
 | 2026-08-09 | Practice workbook: single Done for learn and review; no queue chrome. |
+| 2026-08-09 | Review reveal stays on-page: stroke order beside writing + grades. |

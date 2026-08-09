@@ -13,7 +13,7 @@ const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const errorMsg = ref('')
 const strokeCount = ref(0)
 const visibleThrough = ref(0)
-/** False until Play / Step / All — full kanji as ghosts only; no solid strokes yet. */
+/** False until Play / Step — full kanji as ghosts only; no solid strokes yet. */
 const started = ref(false)
 let paths: SVGPathElement[] = []
 
@@ -106,7 +106,7 @@ async function load() {
 function applyVisibility() {
   paths.forEach((p, i) => {
     if (!started.value) {
-      // Whole character as ghost until Play / Step / All
+      // Whole character as ghost until Play / Step
       p.style.opacity = '0.12'
       p.setAttribute('stroke', '#1a1a1a')
       return
@@ -116,13 +116,6 @@ function applyVisibility() {
     p.style.opacity = on ? '1' : '0.12'
     p.setAttribute('stroke', i === visibleThrough.value - 1 ? '#c0392b' : '#1a1a1a')
   })
-}
-
-function showAll() {
-  stopAnim()
-  started.value = true
-  visibleThrough.value = strokeCount.value
-  applyVisibility()
 }
 
 function step() {
@@ -185,15 +178,54 @@ watch(
 <template>
   <div class="stroke">
     <div ref="svgHost" class="stroke-host" />
-    <p v-if="status === 'loading'" class="muted">Loading stroke order…</p>
+    <p v-if="status === 'loading'" class="status-msg">Loading stroke order…</p>
     <p v-else-if="status === 'error'" class="error">
       Stroke data unavailable ({{ errorMsg }}). Character: {{ character }}
     </p>
-    <div v-if="status === 'ready'" class="controls">
-      <button type="button" class="btn btn-ghost" @click="animate">Play</button>
-      <button type="button" class="btn btn-ghost" @click="step">Step</button>
-      <button type="button" class="btn btn-ghost" @click="showAll">All</button>
-      <span v-if="started" class="muted">{{ visibleThrough }}/{{ strokeCount }} strokes</span>
+    <div v-if="status === 'ready'" class="footer">
+      <span class="stroke-count">
+        {{ visibleThrough }}/{{ strokeCount }} stroke{{
+          strokeCount === 1 ? "" : "s"
+        }}
+      </span>
+      <div class="controls">
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Play stroke animation"
+          title="Play"
+          @click="animate"
+        >
+          <!-- play -->
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path fill="currentColor" d="M8 5v14l11-7z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Step one stroke"
+          title="Step"
+          @click="step"
+        >
+          <!-- step forward one -->
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path fill="currentColor" d="M6 5v14l8.5-7L6 5zm10 0h2v14h-2V5z" />
+          </svg>
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -220,15 +252,49 @@ watch(
   height: auto;
   display: block;
 }
+.footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+  width: 100%;
+}
+/* Match DrawingPad toolbar stroke count */
+.stroke-count {
+  color: #888;
+  font-size: 0.85rem;
+  min-width: 5rem;
+  text-align: center;
+}
 .controls {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
   align-items: center;
   justify-content: center;
-  margin-top: 0.4rem;
 }
-.muted {
+.icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  padding: 0;
+  border: 1px solid var(--border, #e6e2dc);
+  border-radius: 999px;
+  background: var(--card, #fff);
+  color: var(--muted, #6b6560);
+  cursor: pointer;
+  line-height: 0;
+}
+.icon-btn:hover {
+  border-color: #ccc;
+  color: var(--ink, #1c1b19);
+  background: #fafafa;
+}
+.status-msg {
   color: #666;
   font-size: 0.9rem;
   text-align: center;
