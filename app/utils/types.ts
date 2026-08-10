@@ -49,6 +49,7 @@ export interface WritingAssignment {
   updatedAt: string
 }
 
+
 /** Delay between stroke-order animation steps. */
 export type StrokeSpeed = 'fast' | 'medium' | 'slow'
 

@@ -1,5 +1,13 @@
 <script setup lang="ts">
 import { buildClue, primaryMeanings } from "~/utils/clues";
+import {
+  curriculumFor,
+  getKanaItem,
+  parseStudyTrack,
+  trackLabel,
+  type KanaItem,
+  type StudyTrack,
+} from "~/utils/kana-curriculum";
 import { type Grade } from "~/utils/srs";
 import type { CardKind, SessionCard, WritingClue } from "~/utils/types";
 
@@ -19,7 +27,12 @@ const {
 } = useWkCatalog();
 const db = useWritingDb();
 
-/** Session mode from /session?mode=review|new */
+const track = computed<StudyTrack>(() => parseStudyTrack(route.query.track));
+const isKanaTrack = computed(
+  () => track.value === "hiragana" || track.value === "katakana",
+);
+
+/** Session mode from /session?mode=review|new&track=… */
 const mode = computed<CardKind>(() => {
   const m = String(route.query.mode || "");
   return m === "new" ? "new" : "review";
@@ -43,17 +56,33 @@ const advancing = ref(false);
 const grading = ref(false);
 
 const current = computed(() => queue.value[index.value] ?? null);
+
+const kanaItem = computed((): KanaItem | undefined => {
+  if (!current.value || !isKanaTrack.value) return undefined;
+  return getKanaItem(current.value.subjectId);
+});
+
 const kanji = computed(() =>
-  current.value ? getKanji(current.value.subjectId) : undefined,
+  current.value && track.value === "kanji"
+    ? getKanji(current.value.subjectId)
+    : undefined,
 );
-const characters = computed(() => kanji.value?.data.characters ?? "");
+
+const characters = computed(() => {
+  if (kanaItem.value) return kanaItem.value.character;
+  return kanji.value?.data.characters ?? "";
+});
+
 const clue = computed<WritingClue | null>(() => {
   if (!kanji.value) return null;
   return buildClue(kanji.value, vocabMap.value);
 });
+
 const meanings = computed(() =>
   kanji.value ? primaryMeanings(kanji.value) : [],
 );
+
+const romaji = computed(() => kanaItem.value?.romaji ?? "");
 
 /** Per card — phase must not be included so review ink survives prompt → reveal. */
 const cardKey = computed(
@@ -75,6 +104,13 @@ const widePage = computed(
     (mode.value === "new" && phase.value === "lesson"),
 );
 
+const hasActiveCard = computed(() => {
+  if (!current.value || !characters.value) return false;
+  if (isKanaTrack.value) return Boolean(kanaItem.value);
+  if (mode.value === "new") return Boolean(kanji.value);
+  return Boolean(kanji.value && clue.value);
+});
+
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -86,14 +122,22 @@ function shuffle<T>(arr: T[]): T[] {
 
 async function buildQueue(): Promise<SessionCard[]> {
   if (mode.value === "review") {
-    return shuffle(db.reviewsDue()).map((a) => ({
+    return shuffle(db.reviewsDue(track.value)).map((a) => ({
       kind: "review" as const,
       subjectId: a.subjectId,
     }));
   }
 
+  if (isKanaTrack.value) {
+    const script = track.value as "hiragana" | "katakana";
+    const started = db.startedIds(track.value);
+    return curriculumFor(script)
+      .filter((k) => !started.has(k.id))
+      .map((k) => ({ kind: "new" as const, subjectId: k.id }));
+  }
+
   // New kanji only — full remaining queue; quit whenever you want.
-  const started = db.startedIds();
+  const started = db.startedIds("kanji");
   return kanjiSorted.value
     .filter((k) => !started.has(k.id) && k.data.characters)
     .map((k) => ({ kind: "new" as const, subjectId: k.id }));
@@ -106,16 +150,27 @@ async function showCard() {
     phase.value = "done";
     return;
   }
-  // Do not enroll in SRS until practice is completed (Next / Finish).
+  // Do not enroll in SRS until practice is completed (Done).
   // Quit mid-lesson or mid-practice leaves the item as "new".
   if (c.kind === "new") {
-    const k = getKanji(c.subjectId);
-    if (k?.data.characters) {
-      await db.ensure(c.subjectId, {
-        characters: k.data.characters,
-        level: k.data.level,
-        lessonPosition: k.data.lesson_position ?? 0,
-      });
+    if (isKanaTrack.value) {
+      const item = getKanaItem(c.subjectId);
+      if (item) {
+        await db.ensure(c.subjectId, {
+          characters: item.character,
+          level: item.group + 1,
+          lessonPosition: item.lessonPosition,
+        });
+      }
+    } else {
+      const k = getKanji(c.subjectId);
+      if (k?.data.characters) {
+        await db.ensure(c.subjectId, {
+          characters: k.data.characters,
+          level: k.data.level,
+          lessonPosition: k.data.lesson_position ?? 0,
+        });
+      }
     }
     phase.value = "lesson";
   } else {
@@ -130,9 +185,8 @@ function goToPractice() {
 }
 
 /**
- * Mark this new kanji learned: enroll at Apprentice 1, due now for Reviews.
- * Does not advance SRS further — first review is the first real grade.
- * Quit before this leaves the item as new.
+ * Mark this item learned: enroll at Apprentice 1, due now for Reviews.
+ * First review grade is the first real SRS step.
  */
 async function completeLessonPractice() {
   if (!current.value) return;
@@ -142,7 +196,7 @@ async function completeLessonPractice() {
 
 /**
  * Practice Done (both modes):
- * - new: enroll this kanji, then next lesson (or session complete)
+ * - new: enroll, then next lesson (or session complete)
  * - review: grade already saved; next review, or home if last
  */
 async function practiceDone() {
@@ -154,7 +208,7 @@ async function practiceDone() {
     }
     index.value++;
     if (mode.value === "review" && index.value >= queue.value.length) {
-      await router.push("/");
+      await router.push(`/?track=${track.value}`);
       return;
     }
     await showCard();
@@ -192,30 +246,48 @@ async function grade(g: Grade) {
   }
 }
 
+function homePath() {
+  return `/?track=${track.value}`;
+}
+
+function sessionPath(m: CardKind) {
+  return `/session?track=${track.value}&mode=${m}`;
+}
+
 async function init() {
   error.value = "";
   ready.value = false;
 
   for (
     let i = 0;
-    i < 50 && (!settingsReady.value || !catalogReady.value || !db.ready.value);
+    i < 50 && (!settingsReady.value || !db.ready.value);
     i++
   ) {
     await new Promise((r) => setTimeout(r, 50));
   }
 
-  if (!settings.value.token) {
-    error.value = "Set your API token in Settings first.";
-    ready.value = true;
-    return;
-  }
-  if (!summary.value.kanjiCount) {
-    try {
-      await sync(settings.value.token);
-    } catch (e) {
-      error.value = e instanceof Error ? e.message : "Failed to sync catalog";
+  // Kanji track needs token + catalog; kana is self-contained.
+  if (track.value === "kanji") {
+    for (
+      let i = 0;
+      i < 50 && !catalogReady.value;
+      i++
+    ) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    if (!settings.value.token) {
+      error.value = "Set your API token in Settings first.";
       ready.value = true;
       return;
+    }
+    if (!summary.value.kanjiCount) {
+      try {
+        await sync(settings.value.token);
+      } catch (e) {
+        error.value = e instanceof Error ? e.message : "Failed to sync catalog";
+        ready.value = true;
+        return;
+      }
     }
   }
 
@@ -231,7 +303,7 @@ async function init() {
 }
 
 watch(
-  () => route.query.mode,
+  () => [route.query.mode, route.query.track],
   () => {
     init();
   },
@@ -246,10 +318,12 @@ onMounted(() => {
   <div class="page" :class="{ 'page-wide': widePage }">
     <nav class="nav">
       <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
-      <NuxtLink to="/" class="nav-quit">Quit</NuxtLink>
+      <NuxtLink :to="homePath()" class="nav-quit">Quit</NuxtLink>
     </nav>
 
-    <div v-if="syncing && !ready" class="card">Syncing catalog into Neon…</div>
+    <div v-if="syncing && !ready && track === 'kanji'" class="card">
+      Syncing catalog into Neon…
+    </div>
     <div v-else-if="error" class="card">
       <p>{{ error }}</p>
       <NuxtLink to="/settings" class="btn">Settings</NuxtLink>
@@ -258,7 +332,11 @@ onMounted(() => {
     <template v-else-if="ready && phase === 'done'">
       <div class="card stack tight" style="text-align: center">
         <h1>
-          {{ mode === "review" ? "Reviews complete" : "New kanji complete" }}
+          {{
+            mode === "review"
+              ? `${trackLabel(track)} reviews complete`
+              : `New ${trackLabel(track).toLowerCase()} complete`
+          }}
         </h1>
         <p class="muted">
           <template v-if="mode === 'review'">
@@ -266,7 +344,8 @@ onMounted(() => {
             {{ sessionStats.again }}
           </template>
           <template v-else>
-            Practiced {{ sessionStats.lessons }} kanji
+            Practiced {{ sessionStats.lessons }}
+            {{ track === "kanji" ? "kanji" : "characters" }}
           </template>
         </p>
         <p v-if="mode === 'new'" class="muted done-note">
@@ -274,17 +353,17 @@ onMounted(() => {
           <strong>Reviews</strong> to reinforce them (plus anything else due).
         </p>
         <div class="row" style="justify-content: center">
-          <NuxtLink to="/" class="btn btn-primary">Home</NuxtLink>
+          <NuxtLink :to="homePath()" class="btn btn-primary">Home</NuxtLink>
           <NuxtLink
             v-if="mode === 'new'"
-            to="/session?mode=review"
+            :to="sessionPath('review')"
             class="btn"
             style="text-decoration: none">
             Do reviews
           </NuxtLink>
           <NuxtLink
             v-else
-            to="/session?mode=new"
+            :to="sessionPath('new')"
             class="btn"
             style="text-decoration: none">
             Learn new
@@ -293,16 +372,17 @@ onMounted(() => {
       </div>
     </template>
 
-    <template v-else-if="ready && current && kanji && (clue || mode === 'new')">
-      <!-- Lesson: glyph, readings + English, stroke order + single trace -->
+    <template v-else-if="ready && hasActiveCard">
+      <!-- Lesson: glyph + clues + stroke order + single trace -->
       <div v-if="phase === 'lesson'" class="card stack tight">
         <div class="glyph">{{ characters }}</div>
         <PromptCard
-          v-if="clue"
-          :key="`lesson-clue-${padKey}`"
+          v-if="track === 'kanji' && clue"
+          :key="`lesson-clue-${cardKey}`"
           :clue="clue"
           :meanings="meanings"
           english="open" />
+        <p v-else-if="isKanaTrack" class="kana-romaji">{{ romaji }}</p>
         <div class="lesson-trace after-clues">
           <div class="lesson-trace-col">
             <p class="lesson-trace-label">Stroke order</p>
@@ -323,13 +403,13 @@ onMounted(() => {
             @click="goToPractice">
             Practice
           </button>
-          <NuxtLink to="/" class="btn btn-again btn-lg lesson-quit"
+          <NuxtLink :to="homePath()" class="btn btn-again btn-lg lesson-quit"
             >Quit</NuxtLink
           >
         </div>
       </div>
 
-      <!-- Shared practice workbook (new enroll or review drill after 大変/ダメ) -->
+      <!-- Shared practice workbook -->
       <div
         v-else-if="phase === 'practice'"
         class="card stack tight practice-card">
@@ -348,16 +428,18 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Review: same page for write + reveal (pad stays; stroke order appears beside it) -->
+      <!-- Review: write then check answer beside pad -->
       <div v-else-if="isReviewWrite" class="card stack tight">
         <PromptCard
-          v-if="clue"
+          v-if="track === 'kanji' && clue"
           :key="`review-clue-${cardKey}`"
           :clue="clue"
           :meanings="meanings"
           english="emergency" />
+        <p v-else-if="isKanaTrack" class="kana-romaji review-romaji">
+          {{ romaji }}
+        </p>
 
-        <!-- Fixed pad size so ink coordinates do not shift on Check Answer. -->
         <div
           class="after-clues"
           :class="phase === 'reveal' ? 'review-compare' : 'review-write'">
@@ -430,21 +512,27 @@ onMounted(() => {
 .stack.tight {
   gap: 0.65rem;
 }
-/* Extra space between clue/meaning block and writing / stroke tools */
 .after-clues {
   margin-top: 2.5rem;
-}
-.meta {
-  margin: 0;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 .glyph {
   font-size: clamp(3.25rem, 14vw, 5rem);
   line-height: 1.05;
   text-align: center;
   font-weight: 500;
+}
+.kana-romaji {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.15rem, 3.5vw, 1.45rem);
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+.review-romaji {
+  font-size: clamp(1.35rem, 4vw, 1.75rem);
+  color: var(--ink);
+  font-weight: 600;
 }
 .practice-head {
   display: flex;
