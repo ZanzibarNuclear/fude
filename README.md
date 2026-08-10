@@ -29,6 +29,8 @@ Open the app → **Settings** → paste your WaniKani API token → **Save & syn
 
 Progress and catalog are stored in **Neon Postgres** (`DATABASE_URL`). Sync still only _reads_ from WaniKani.
 
+**Accounts:** magic-link sign-in (Better Auth + Resend). See [docs/auth-setup.md](docs/auth-setup.md).
+
 ### Attribution
 
 Stroke order diagrams from [KanjiVG](https://kanjivg.tagaini.net/), © Ulrich Apel / contributors, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).

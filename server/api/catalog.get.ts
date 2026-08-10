@@ -1,7 +1,9 @@
 import { eq } from 'drizzle-orm'
 import { kanji, meta, vocab } from '../db/schema'
+import { requireUserId } from '../utils/session'
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  await requireUserId(event)
   const db = getDb()
   const [kanjiRows, vocabRows, syncedRows] = await Promise.all([
     db.select().from(kanji),

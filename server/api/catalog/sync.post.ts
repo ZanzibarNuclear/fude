@@ -1,8 +1,10 @@
 import { eq } from 'drizzle-orm'
-import { kanji, meta, vocab } from '../../db/schema'
+import { kanji, meta, userSettings, vocab } from '../../db/schema'
 import { fetchWkCollection, slimKanji, slimVocab } from '../../utils/wk'
+import { requireUserId } from '../../utils/session'
 
 export default defineEventHandler(async (event) => {
+  const userId = await requireUserId(event)
   const body = await readBody<{ token?: string }>(event)
   const db = getDb()
 
@@ -10,8 +12,8 @@ export default defineEventHandler(async (event) => {
   if (!token) {
     const settingsRows = await db
       .select()
-      .from(meta)
-      .where(eq(meta.key, 'settings'))
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
       .limit(1)
     const val = settingsRows[0]?.value as { token?: string } | undefined
     token = val?.token?.trim()
@@ -59,25 +61,24 @@ export default defineEventHandler(async (event) => {
       set: { value: syncedAt },
     })
 
+  // Update this user's lastSyncAt + token
   const settingsRows = await db
     .select()
-    .from(meta)
-    .where(eq(meta.key, 'settings'))
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId))
     .limit(1)
-  if (settingsRows[0]?.value && typeof settingsRows[0].value === 'object') {
-    const next = {
-      ...(settingsRows[0].value as object),
-      lastSyncAt: syncedAt,
-      token,
-    }
-    await db
-      .insert(meta)
-      .values({ key: 'settings', value: next })
-      .onConflictDoUpdate({
-        target: meta.key,
-        set: { value: next },
-      })
-  }
+  const prev =
+    settingsRows[0]?.value && typeof settingsRows[0].value === 'object'
+      ? (settingsRows[0].value as Record<string, unknown>)
+      : {}
+  const next = { ...prev, lastSyncAt: syncedAt, token }
+  await db
+    .insert(userSettings)
+    .values({ userId, value: next, updatedAt: syncedAt })
+    .onConflictDoUpdate({
+      target: userSettings.userId,
+      set: { value: next, updatedAt: syncedAt },
+    })
 
   return {
     kanjiCount: kanjiRows.length,

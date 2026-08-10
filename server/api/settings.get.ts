@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { meta } from '../db/schema'
+import { userSettings } from '../db/schema'
+import { requireUserId } from '../utils/session'
 
 const defaults = {
   token: '',
@@ -8,9 +9,14 @@ const defaults = {
   strokeSpeed: 'medium' as 'fast' | 'medium' | 'slow',
 }
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  const userId = await requireUserId(event)
   const db = getDb()
-  const rows = await db.select().from(meta).where(eq(meta.key, 'settings')).limit(1)
+  const rows = await db
+    .select()
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId))
+    .limit(1)
   const row = rows[0]
   if (!row?.value || typeof row.value !== 'object') {
     return { ...defaults }

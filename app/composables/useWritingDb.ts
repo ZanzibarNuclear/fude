@@ -1,5 +1,11 @@
 import type { WritingAssignment } from '~/utils/types'
 import type { Grade } from '~/utils/srs'
+import {
+  isKanjiSubjectId,
+  isKanaSubjectId,
+  trackFromSubjectId,
+  type StudyTrack,
+} from '~/utils/kana-curriculum'
 
 export function useWritingDb() {
   const assignments = useState<Record<string, WritingAssignment>>(
@@ -81,8 +87,21 @@ export function useWritingDb() {
     return (a.correctCount ?? 0) + (a.incorrectCount ?? 0) > 0
   }
 
-  function reviewsDue(now = new Date()): WritingAssignment[] {
-    return list().filter((a) => {
+  function matchesTrack(a: WritingAssignment, track: StudyTrack): boolean {
+    if (track === 'kanji') return isKanjiSubjectId(a.subjectId)
+    if (!isKanaSubjectId(a.subjectId)) return false
+    return trackFromSubjectId(a.subjectId) === track
+  }
+
+  function listTrack(track: StudyTrack): WritingAssignment[] {
+    return list().filter((a) => matchesTrack(a, track))
+  }
+
+  function reviewsDue(
+    track: StudyTrack = 'kanji',
+    now = new Date(),
+  ): WritingAssignment[] {
+    return listTrack(track).filter((a) => {
       if (!isInSrs(a)) return false
       if (a.srsStage >= 9 || a.srsStage < 1) return false
       if (!a.availableAt) return false
@@ -91,8 +110,10 @@ export function useWritingDb() {
   }
 
   /** Subject ids that have completed at least one practice (no longer "new"). */
-  function startedIds(): Set<number> {
-    return new Set(list().filter(isInSrs).map((a) => a.subjectId))
+  function startedIds(track: StudyTrack = 'kanji'): Set<number> {
+    return new Set(
+      listTrack(track).filter(isInSrs).map((a) => a.subjectId),
+    )
   }
 
   /**
@@ -121,12 +142,15 @@ export function useWritingDb() {
     hydrate,
     get,
     list,
+    listTrack,
+    matchesTrack,
     ensure,
     startLesson,
     grade,
     reviewsDue,
     startedIds,
     resetProgress,
+    isInSrs,
   }
 }
 

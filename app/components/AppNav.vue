@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { signOut } from '~~/lib/auth-client'
+
 const { showCredits } = useCredits()
 const menuOpen = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -14,6 +16,13 @@ function closeMenu() {
 function openCredits() {
   closeMenu()
   showCredits()
+}
+
+async function onSignOut() {
+  closeMenu()
+  await signOut()
+  // Full reload clears in-memory progress for the previous user.
+  if (import.meta.client) window.location.href = '/'
 }
 
 function onDocPointer(e: PointerEvent) {
@@ -78,6 +87,14 @@ onBeforeUnmount(() => {
         >
           Settings
         </NuxtLink>
+        <button
+          type="button"
+          class="menu-item"
+          role="menuitem"
+          @click="onSignOut"
+        >
+          Sign out
+        </button>
       </div>
     </div>
   </nav>

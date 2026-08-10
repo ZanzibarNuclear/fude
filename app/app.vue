@@ -1,6 +1,7 @@
 <template>
-  <div>
+  <!-- Match Nuxt's default root: layout + announcer + page always present. -->
+  <NuxtLayout>
     <NuxtRouteAnnouncer />
     <NuxtPage />
-  </div>
+  </NuxtLayout>
 </template>

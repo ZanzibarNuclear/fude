@@ -1,8 +1,11 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { assignments } from '../../db/schema'
 import { applyGrade, type Grade } from '../../../app/utils/srs'
+import { mapAssignment } from '../../utils/assignment-map'
+import { requireUserId } from '../../utils/session'
 
 export default defineEventHandler(async (event) => {
+  const userId = await requireUserId(event)
   const body = await readBody<{ subjectId: number; grade: Grade }>(event)
   if (!body?.subjectId || !body.grade) {
     throw createError({
@@ -18,7 +21,12 @@ export default defineEventHandler(async (event) => {
   const existingRows = await db
     .select()
     .from(assignments)
-    .where(eq(assignments.subjectId, body.subjectId))
+    .where(
+      and(
+        eq(assignments.userId, userId),
+        eq(assignments.subjectId, body.subjectId),
+      ),
+    )
     .limit(1)
   const existing = existingRows[0]
   if (!existing) {
@@ -42,8 +50,6 @@ export default defineEventHandler(async (event) => {
   }
 
   if (isLessonPractice) {
-    // Learning complete: Apprentice 1, available now so Reviews can reinforce right away.
-    // Stage does not jump yet — the next review is the first real SRS step.
     next = {
       srsStage: 1,
       startedAt: now,
@@ -70,13 +76,12 @@ export default defineEventHandler(async (event) => {
   await db
     .update(assignments)
     .set(next)
-    .where(eq(assignments.subjectId, body.subjectId))
+    .where(
+      and(
+        eq(assignments.userId, userId),
+        eq(assignments.subjectId, body.subjectId),
+      ),
+    )
 
-  return {
-    subjectId: existing.subjectId,
-    characters: existing.characters,
-    level: existing.level,
-    lessonPosition: existing.lessonPosition,
-    ...next,
-  }
+  return mapAssignment({ ...existing, ...next })
 })

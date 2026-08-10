@@ -1,19 +1,14 @@
+import { eq } from 'drizzle-orm'
 import { assignments } from '../../db/schema'
+import { mapAssignment } from '../../utils/assignment-map'
+import { requireUserId } from '../../utils/session'
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  const userId = await requireUserId(event)
   const db = getDb()
-  const rows = await db.select().from(assignments)
-  return rows.map((r) => ({
-    subjectId: r.subjectId,
-    characters: r.characters,
-    level: r.level,
-    lessonPosition: r.lessonPosition,
-    srsStage: r.srsStage,
-    startedAt: r.startedAt,
-    availableAt: r.availableAt,
-    burnedAt: r.burnedAt,
-    correctCount: r.correctCount,
-    incorrectCount: r.incorrectCount,
-    updatedAt: r.updatedAt,
-  }))
+  const rows = await db
+    .select()
+    .from(assignments)
+    .where(eq(assignments.userId, userId))
+  return rows.map(mapAssignment)
 })
