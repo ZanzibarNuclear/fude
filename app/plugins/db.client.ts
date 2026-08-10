@@ -1,11 +1,5 @@
 /**
- * Hydrate app state from Neon via Nitro API routes.
+ * Auth-gated hydration is handled in app.vue when a session is present.
+ * Kept so existing imports/plugins resolve cleanly.
  */
-export default defineNuxtPlugin(async () => {
-  const { init: initSettings } = useSettings()
-  const { hydrate: hydrateWriting } = useWritingDb()
-  const { hydrate: hydrateCatalog } = useWkCatalog()
-
-  await initSettings()
-  await Promise.all([hydrateWriting(), hydrateCatalog()])
-})
+export default defineNuxtPlugin(() => {})

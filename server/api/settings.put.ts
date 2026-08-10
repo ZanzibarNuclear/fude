@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { meta } from '../db/schema'
+import { userSettings } from '../db/schema'
+import { requireUserId } from '../utils/session'
 
 const STROKE_SPEEDS = ['fast', 'medium', 'slow'] as const
 type StrokeSpeed = (typeof STROKE_SPEEDS)[number]
@@ -21,13 +22,14 @@ function normalizeStrokeSpeed(
 }
 
 export default defineEventHandler(async (event) => {
+  const userId = await requireUserId(event)
   const body = await readBody<Partial<typeof defaults>>(event)
   const db = getDb()
 
   const existingRows = await db
     .select()
-    .from(meta)
-    .where(eq(meta.key, 'settings'))
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId))
     .limit(1)
   const existing = existingRows[0]
   const current = {
@@ -48,12 +50,13 @@ export default defineEventHandler(async (event) => {
     ),
   }
 
+  const now = new Date().toISOString()
   await db
-    .insert(meta)
-    .values({ key: 'settings', value: next })
+    .insert(userSettings)
+    .values({ userId, value: next, updatedAt: now })
     .onConflictDoUpdate({
-      target: meta.key,
-      set: { value: next },
+      target: userSettings.userId,
+      set: { value: next, updatedAt: now },
     })
 
   return next

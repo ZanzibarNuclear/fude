@@ -332,3 +332,4 @@ Examples (already enrolled):
 | 2026-08-09 | Credits modal; footer copyright for Atomic Ambitions. |
 | 2026-08-09 | Hamburger nav (Credits, Settings); brand goes home. |
 | 2026-08-10 | Parallel kana tracks — see `docs/kana-track-contract.md`. |
+| 2026-08-10 | Multi-user: Better Auth magic link + per-user assignments/settings. |
