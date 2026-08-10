@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { authClient } from '~~/lib/auth-client'
 import type { StrokeSpeed } from '~/utils/types'
 
 useHead({ title: '設定 · 書き方練習' })
@@ -6,6 +7,15 @@ useHead({ title: '設定 · 書き方練習' })
 const { settings, ready: settingsReady, update } = useSettings()
 const { summary, syncing, syncError, sync } = useWkCatalog()
 const db = useWritingDb()
+
+const sessionState = authClient.useSession() as {
+  value: {
+    data: { user?: { email?: string | null } } | null
+  }
+}
+const userEmail = computed(
+  () => sessionState.value?.data?.user?.email?.trim() || '—',
+)
 
 const tokenInput = ref('')
 const editingToken = ref(false)
@@ -136,6 +146,13 @@ function onBackdrop(e: MouseEvent) {
       <h1>Settings</h1>
 
       <div class="card stack">
+        <div class="account-block">
+          <span class="field-label">Signed in as</span>
+          <div class="email-readonly" title="Signed-in account">
+            {{ userEmail }}
+          </div>
+        </div>
+
         <div class="token-block">
           <span class="field-label">WaniKani API token</span>
 
@@ -289,6 +306,22 @@ function onBackdrop(e: MouseEvent) {
   font-size: 0.9rem;
   color: var(--muted);
   margin-bottom: 0.35rem;
+}
+.account-block {
+  display: flex;
+  flex-direction: column;
+}
+.email-readonly {
+  font-size: 0.95rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #faf9f7;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
 }
 .token-block {
   display: flex;
