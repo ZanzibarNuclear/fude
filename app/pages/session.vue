@@ -54,6 +54,7 @@ const padStrokeCount = ref(0);
 const advancing = ref(false);
 /** True while review grade is saving to the DB and the next card loads. */
 const grading = ref(false);
+const practiceWorkbook = ref<{ clearAll: () => void } | null>(null);
 
 const current = computed(() => queue.value[index.value] ?? null);
 
@@ -419,8 +420,18 @@ onMounted(() => {
         <div class="practice-head">
           <div class="practice-glyph">{{ characters }}</div>
         </div>
-        <PracticeWorkbook :character="characters" :reset-key="practiceKey" />
+        <PracticeWorkbook
+          ref="practiceWorkbook"
+          :character="characters"
+          :reset-key="practiceKey" />
         <div class="row practice-actions">
+          <button
+            type="button"
+            class="btn btn-lg"
+            :disabled="advancing"
+            @click="practiceWorkbook?.clearAll()">
+            Clear
+          </button>
           <button
             type="button"
             class="btn btn-primary btn-lg"

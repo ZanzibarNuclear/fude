@@ -2,9 +2,14 @@
 import { kanjiVgPath } from '~/utils/kanjivg'
 import { STROKE_SPEED_MS, type StrokeSpeed } from '~/utils/types'
 
-const props = defineProps<{
-  character: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    character: string
+    /** Display width of the square stroke host (px). Default matches learning page. */
+    size?: number
+  }>(),
+  { size: 220 },
+)
 
 const { settings } = useSettings()
 
@@ -176,7 +181,7 @@ watch(
 </script>
 
 <template>
-  <div class="stroke">
+  <div class="stroke" :style="{ '--stroke-size': `${size}px` }">
     <div ref="svgHost" class="stroke-host" />
     <p v-if="status === 'loading'" class="status-msg">Loading stroke order…</p>
     <p v-else-if="status === 'error'" class="error">
@@ -238,7 +243,7 @@ watch(
   align-items: center;
 }
 .stroke-host {
-  width: min(220px, 100%);
+  width: min(var(--stroke-size, 220px), 100%);
   aspect-ratio: 1;
   margin: 0 auto;
   background: #fafafa;
