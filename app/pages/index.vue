@@ -20,6 +20,8 @@ const {
   ready: catalogReady,
 } = useWkCatalog();
 const db = useWritingDb();
+/** Advances at the top of each local hour while this page is visible. */
+const { hourKey } = useHourBoundary();
 
 const loadError = ref<string | null>(null);
 const autoSyncTried = ref(false);
@@ -53,7 +55,11 @@ const loading = computed(
     (track.value === "kanji" && syncing.value && !hasCatalog.value),
 );
 
-const reviewsDue = computed(() => db.reviewsDue(track.value));
+// hourKey keeps due counts reactive when items unlock at the hour boundary.
+const reviewsDue = computed(() => {
+  void hourKey.value;
+  return db.reviewsDue(track.value);
+});
 const started = computed(() => db.startedIds(track.value));
 
 const remainingNew = computed(() => {
@@ -67,12 +73,14 @@ const remainingNew = computed(() => {
 const forecast = ref<ForecastResponse | null>(null);
 const forecastLoading = ref(false);
 
-async function loadForecast() {
+async function loadForecast(opts?: { silent?: boolean }) {
   if (track.value === "kanji" && !settings.value.token) {
     forecast.value = null;
     return;
   }
-  forecastLoading.value = true;
+  // Hourly refresh: keep current numbers on screen (no loading flash).
+  const silent = opts?.silent === true;
+  if (!silent) forecastLoading.value = true;
   try {
     forecast.value = await $fetch<ForecastResponse>(
       "/api/assignments/forecast",
@@ -80,9 +88,9 @@ async function loadForecast() {
     );
   } catch (e) {
     console.warn("Failed to load review forecast", e);
-    forecast.value = null;
+    if (!silent) forecast.value = null;
   } finally {
-    forecastLoading.value = false;
+    if (!silent) forecastLoading.value = false;
   }
 }
 
@@ -109,8 +117,19 @@ watch(
   { immediate: true },
 );
 
+// At the top of each hour, refresh due counts (via hourKey) and re-fetch forecast.
+watch(hourKey, (key, prev) => {
+  if (!prev || key === prev) return;
+  if (!db.ready.value) return;
+  if (track.value === "kanji" && (!settings.value.token || !hasCatalog.value)) {
+    return;
+  }
+  void loadForecast({ silent: true });
+});
+
 /** First graded practice today on this track. */
 const completedToday = computed(() => {
+  void hourKey.value; // recompute after midnight / hour ticks
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);

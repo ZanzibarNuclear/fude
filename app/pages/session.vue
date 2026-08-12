@@ -54,6 +54,7 @@ const padStrokeCount = ref(0);
 const advancing = ref(false);
 /** True while review grade is saving to the DB and the next card loads. */
 const grading = ref(false);
+const practiceWorkbook = ref<{ clearAll: () => void } | null>(null);
 
 const current = computed(() => queue.value[index.value] ?? null);
 
@@ -318,7 +319,6 @@ onMounted(() => {
   <div class="page" :class="{ 'page-wide': widePage }">
     <nav class="nav">
       <NuxtLink to="/" class="brand" title="書き方練習">筆</NuxtLink>
-      <NuxtLink :to="homePath()" class="nav-quit">Quit</NuxtLink>
     </nav>
 
     <div v-if="syncing && !ready && track === 'kanji'" class="card">
@@ -375,7 +375,14 @@ onMounted(() => {
     <template v-else-if="ready && hasActiveCard">
       <!-- Lesson: glyph + clues + stroke order + single trace -->
       <div v-if="phase === 'lesson'" class="card stack tight">
-        <div class="glyph">{{ characters }}</div>
+        <div class="lesson-head">
+          <div class="glyph">{{ characters }}</div>
+          <NuxtLink
+            :to="homePath()"
+            class="btn btn-again session-quit lesson-quit"
+            >Quit</NuxtLink
+          >
+        </div>
         <PromptCard
           v-if="track === 'kanji' && clue"
           :key="`lesson-clue-${cardKey}`"
@@ -403,9 +410,6 @@ onMounted(() => {
             @click="goToPractice">
             Practice
           </button>
-          <NuxtLink :to="homePath()" class="btn btn-again btn-lg lesson-quit"
-            >Quit</NuxtLink
-          >
         </div>
       </div>
 
@@ -416,8 +420,18 @@ onMounted(() => {
         <div class="practice-head">
           <div class="practice-glyph">{{ characters }}</div>
         </div>
-        <PracticeWorkbook :character="characters" :reset-key="practiceKey" />
+        <PracticeWorkbook
+          ref="practiceWorkbook"
+          :character="characters"
+          :reset-key="practiceKey" />
         <div class="row practice-actions">
+          <button
+            type="button"
+            class="btn btn-lg"
+            :disabled="advancing"
+            @click="practiceWorkbook?.clearAll()">
+            Clear
+          </button>
           <button
             type="button"
             class="btn btn-primary btn-lg"
@@ -430,6 +444,11 @@ onMounted(() => {
 
       <!-- Review: write then check answer beside pad -->
       <div v-else-if="isReviewWrite" class="card stack tight">
+        <div class="review-toolbar">
+          <NuxtLink :to="homePath()" class="btn btn-again session-quit"
+            >Quit</NuxtLink
+          >
+        </div>
         <PromptCard
           v-if="track === 'kanji' && clue"
           :key="`review-clue-${cardKey}`"
@@ -613,6 +632,33 @@ onMounted(() => {
   );
   border-top: 1px solid var(--border, #e6e2dc);
 }
+.lesson-head {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  /* Room so absolute Quit does not cover the glyph on narrow screens */
+  min-height: 2.5rem;
+}
+.session-quit {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.9rem;
+}
+.lesson-quit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+.review-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.15rem 0 0;
+}
 .lesson-trace {
   display: flex;
   flex-wrap: wrap;
@@ -635,15 +681,6 @@ onMounted(() => {
   font-weight: 600;
   color: var(--muted);
   letter-spacing: 0.02em;
-}
-.lesson-quit {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.nav-quit {
-  margin-left: auto;
 }
 .done-note {
   margin: 0;

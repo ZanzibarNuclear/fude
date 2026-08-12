@@ -50,21 +50,21 @@ export interface WritingAssignment {
 }
 
 
-/** Delay between stroke-order animation steps. */
+/** Stroke-order draw pace (each stroke draws start → end over this duration). */
 export type StrokeSpeed = 'fast' | 'medium' | 'slow'
 
-/** Milliseconds between strokes for each speed preset. */
+/** Milliseconds to draw each stroke for each speed preset. */
 export const STROKE_SPEED_MS: Record<StrokeSpeed, number> = {
   fast: 500,
   medium: 1000,
-  slow: 1500,
+  slow: 1800,
 }
 
 export interface AppSettings {
   token: string
   newPerSession: number
   lastSyncAt: string | null
-  /** Stroke-order Play animation pace (default medium = 1s/stroke). */
+  /** Stroke-order Play draw duration (default medium = 1s per stroke). */
   strokeSpeed: StrokeSpeed
 }
 

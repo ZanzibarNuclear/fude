@@ -38,6 +38,15 @@ export const auth = betterAuth({
     'http://127.0.0.1:3000',
     'http://localhost:3000',
   ].filter((o): o is string => Boolean(o)),
+  // Keep in sync with server/utils/auth.ts (runtime source of truth).
+  session: {
+    expiresIn: 60 * 60 * 24 * 365, // 1 year
+    updateAge: 60 * 60 * 24, // re-extend once per day when used
+    cookieCache: {
+      enabled: true,
+      maxAge: 5 * 60,
+    },
+  },
   plugins: [
     magicLink({
       expiresIn: 10 * 60,

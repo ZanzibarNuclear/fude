@@ -35,8 +35,20 @@ function createAuthInstance({
     secret: authSecret,
     baseURL: authBaseUrl,
     trustedOrigins,
+    // Rolling session: default Better Auth is 7 days, which forced re-login often.
+    // Cookie maxAge and DB expiresAt both use expiresIn; when the session is used
+    // after updateAge, both are extended again.
+    session: {
+      expiresIn: 60 * 60 * 24 * 365, // 1 year
+      updateAge: 60 * 60 * 24, // re-extend once per day when used
+      cookieCache: {
+        enabled: true,
+        maxAge: 5 * 60, // short-lived signed cache of session payload (not login lifetime)
+      },
+    },
     plugins: [
       magicLink({
+        // Magic-link email token only (not the signed-in session).
         expiresIn: 10 * 60,
         sendMagicLink: async ({ email, url }) => {
           if (!resend) {

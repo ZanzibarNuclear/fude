@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
  * Workbook practice layout:
- * - Stroke order (learning-page size) upper left
- * - 2 rows of ghost trace cells to the right
- * - 2 rows × 5 empty practice cells below
+ * - Stroke order (learning-page size) on the left
+ * - Trace cells to the right (fixed size, wrap in the remaining width)
+ * - Free practice cells below (same fixed size, wrap)
  */
 defineProps<{
   character: string
@@ -11,20 +11,16 @@ defineProps<{
   resetKey: string | number
 }>()
 
-/** Match StrokeOrderDiagram host (~220px); half → ~110, use ~100–104. */
+/** Fixed size for trace/practice cells. */
 const CELL_PX = 104
+/** Stroke diagram slightly larger so the extra border reads closer to cell size. */
+const STROKE_PX = Math.round(CELL_PX * 1.1)
 /** Canvas buffer slightly above display size for sharpness. */
 const CELL_BUF = 128
 
-/** 2 rows × 5 cols beside the stroke diagram. */
-const TRACE_COLS = 5
-const TRACE_ROWS = 2
-const TRACE_COUNT = TRACE_COLS * TRACE_ROWS
-
-/** Empty practice: fixed 2×5 so layout stays balanced. */
-const FREE_COLS = 5
-const FREE_ROWS = 2
-const FREE_COUNT = FREE_COLS * FREE_ROWS
+/** Fixed-size cells that wrap within available width. */
+const TRACE_COUNT = 6
+const FREE_COUNT = 8
 
 const wipeKey = ref(0)
 
@@ -43,18 +39,12 @@ defineExpose({ clearAll })
     <div class="top">
       <div class="stroke-col">
         <p class="row-label">Stroke order</p>
-        <StrokeOrderDiagram :character="character" />
+        <StrokeOrderDiagram :character="character" :size="STROKE_PX" />
       </div>
 
       <div class="trace-col">
         <p class="row-label">Trace</p>
-        <div
-          class="trace-grid"
-          :style="{
-            gridTemplateColumns: `repeat(${TRACE_COLS}, var(--cell))`,
-            gridTemplateRows: `repeat(${TRACE_ROWS}, var(--cell))`,
-          }"
-        >
+        <div class="cell-grid">
           <DrawingPad
             v-for="i in traceIds"
             :key="`${resetKey}-t-${i}-${wipeKey}`"
@@ -70,13 +60,7 @@ defineExpose({ clearAll })
 
     <div class="free-section">
       <p class="row-label">Practice</p>
-      <div
-        class="free-grid"
-        :style="{
-          gridTemplateColumns: `repeat(${FREE_COLS}, var(--cell))`,
-          gridTemplateRows: `repeat(${FREE_ROWS}, var(--cell))`,
-        }"
-      >
+      <div class="cell-grid">
         <DrawingPad
           v-for="i in freeIds"
           :key="`${resetKey}-f-${i}-${wipeKey}`"
@@ -113,32 +97,36 @@ defineExpose({ clearAll })
 }
 .stroke-col {
   flex: 0 0 auto;
-  /* StrokeOrderDiagram host is min(220px, 100%) */
-  width: min(220px, 100%);
+  /* ~10% larger than cells to offset the diagram’s extra border. */
+  width: calc(var(--cell) * 1.1);
 }
+.stroke-col :deep(.stroke) {
+  --stroke-size: calc(var(--cell) * 1.1);
+}
+/*
+ * Take remaining width beside the stroke diagram so cells wrap *within*
+ * this column instead of the whole Trace block dropping below.
+ * Min width = one cell so we stay side-by-side whenever a single square fits.
+ */
 .trace-col {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.trace-grid {
-  display: grid;
-  gap: 0.3rem;
-  width: max-content;
-  max-width: 100%;
+  flex: 1 1 0;
+  min-width: min(100%, var(--cell));
 }
 .free-section {
   width: 100%;
 }
-.free-grid {
+/* Fixed cell size; as many columns as fit; overflow wraps to the next line. */
+.cell-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fill, var(--cell));
   gap: 0.3rem;
-  width: max-content;
-  max-width: 100%;
+  width: 100%;
+  justify-content: start;
 }
 .cell {
   width: var(--cell);
   height: var(--cell);
-  min-width: 0;
+  flex-shrink: 0;
 }
 .cell :deep(.pad) {
   width: 100%;
@@ -149,30 +137,10 @@ defineExpose({ clearAll })
   height: 100%;
 }
 
-@media (max-width: 720px) {
+/* Slightly smaller fixed cells on narrow phones — still wrap, never squash to 1fr. */
+@media (max-width: 420px) {
   .workbook {
-    --cell: 92px;
-  }
-  .trace-grid {
-    /* Let grid shrink to available width on narrow screens */
-    width: 100%;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-    grid-template-rows: repeat(2, auto) !important;
-  }
-  .trace-grid .cell {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
-  }
-  .free-grid {
-    width: 100%;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-    grid-template-rows: repeat(2, auto) !important;
-  }
-  .free-grid .cell {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
+    --cell: 96px;
   }
 }
 </style>
