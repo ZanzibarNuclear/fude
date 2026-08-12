@@ -108,8 +108,16 @@ async function load() {
   }
 }
 
+function clearDrawStyles(p: SVGPathElement) {
+  p.style.strokeDasharray = ''
+  p.style.strokeDashoffset = ''
+  p.style.transition = 'none'
+}
+
+/** Snap strokes to a discrete visibility state (no in-path drawing). */
 function applyVisibility() {
   paths.forEach((p, i) => {
+    clearDrawStyles(p)
     if (!started.value) {
       // Whole character as ghost until Play / Step
       p.style.opacity = '0.12'
@@ -119,8 +127,39 @@ function applyVisibility() {
     const on = i < visibleThrough.value
     // Full stroke vs ghost of remaining strokes
     p.style.opacity = on ? '1' : '0.12'
-    p.setAttribute('stroke', i === visibleThrough.value - 1 ? '#c0392b' : '#1a1a1a')
+    p.setAttribute(
+      'stroke',
+      i === visibleThrough.value - 1 ? '#c0392b' : '#1a1a1a',
+    )
   })
+}
+
+/**
+ * Draw one stroke from start → end via stroke-dashoffset so direction is visible.
+ * Returns false if the animation generation was cancelled mid-draw.
+ */
+function drawStrokeAlongPath(
+  path: SVGPathElement,
+  durationMs: number,
+  gen: number,
+): Promise<boolean> {
+  const length = path.getTotalLength()
+  if (!Number.isFinite(length) || length <= 0) {
+    path.style.opacity = '1'
+    return Promise.resolve(gen === animGen)
+  }
+
+  clearDrawStyles(path)
+  path.style.opacity = '1'
+  path.setAttribute('stroke', '#c0392b')
+  path.style.strokeDasharray = `${length}`
+  path.style.strokeDashoffset = `${length}`
+  // Force layout so the browser registers the “hidden” dash state before we animate.
+  void path.getBoundingClientRect()
+  path.style.transition = `stroke-dashoffset ${durationMs}ms linear`
+  path.style.strokeDashoffset = '0'
+
+  return wait(durationMs, gen)
 }
 
 function step() {
@@ -136,37 +175,68 @@ function step() {
 }
 
 let animTimer: ReturnType<typeof setTimeout> | null = null
+/** Bumped on cancel so in-flight async animation steps bail out. */
+let animGen = 0
 
 function stopAnim() {
+  animGen++
   if (animTimer != null) {
     clearTimeout(animTimer)
     animTimer = null
   }
+  for (const p of paths) clearDrawStyles(p)
 }
 
-function animate() {
+function wait(ms: number, gen: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    animTimer = setTimeout(() => {
+      animTimer = null
+      resolve(gen === animGen)
+    }, ms)
+  })
+}
+
+async function animate() {
   stopAnim()
+  const gen = animGen
   started.value = true
   visibleThrough.value = 0
   applyVisibility()
-  let i = 0
-  const delay = msPerStroke.value
-  const tick = () => {
-    if (i >= strokeCount.value) {
-      animTimer = null
-      return
+
+  const duration = msPerStroke.value
+  // Brief beat so the full ghost is readable before the first stroke draws.
+  if (!(await wait(Math.min(250, duration), gen))) return
+
+  for (let i = 0; i < paths.length; i++) {
+    if (gen !== animGen) return
+
+    // Completed strokes: solid black (previous highlight clears).
+    for (let j = 0; j < i; j++) {
+      const prev = paths[j]
+      if (!prev) continue
+      clearDrawStyles(prev)
+      prev.style.opacity = '1'
+      prev.setAttribute('stroke', '#1a1a1a')
     }
-    i++
-    visibleThrough.value = i
-    applyVisibility()
-    if (i < strokeCount.value) {
-      animTimer = setTimeout(tick, delay)
-    } else {
-      animTimer = null
+    // Upcoming strokes stay ghosted.
+    for (let j = i + 1; j < paths.length; j++) {
+      const next = paths[j]
+      if (!next) continue
+      clearDrawStyles(next)
+      next.style.opacity = '0.12'
+      next.setAttribute('stroke', '#1a1a1a')
     }
+
+    visibleThrough.value = i + 1
+    const path = paths[i]
+    if (!path) continue
+    if (!(await drawStrokeAlongPath(path, duration, gen))) return
+
+    // Leave the just-finished stroke solid (still highlighted as current).
+    clearDrawStyles(path)
+    path.style.opacity = '1'
+    path.setAttribute('stroke', '#c0392b')
   }
-  // First stroke after a short beat so the ghost is visible, then pace per setting
-  animTimer = setTimeout(tick, Math.min(200, delay))
 }
 
 onBeforeUnmount(() => stopAnim())
