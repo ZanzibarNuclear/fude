@@ -379,7 +379,7 @@ onMounted(() => {
           <div class="glyph">{{ characters }}</div>
           <NuxtLink
             :to="homePath()"
-            class="btn btn-again lesson-quit"
+            class="btn btn-again session-quit lesson-quit"
             >Quit</NuxtLink
           >
         </div>
@@ -444,6 +444,11 @@ onMounted(() => {
 
       <!-- Review: write then check answer beside pad -->
       <div v-else-if="isReviewWrite" class="card stack tight">
+        <div class="review-toolbar">
+          <NuxtLink :to="homePath()" class="btn btn-again session-quit"
+            >Quit</NuxtLink
+          >
+        </div>
         <PromptCard
           v-if="track === 'kanji' && clue"
           :key="`review-clue-${cardKey}`"
@@ -635,17 +640,24 @@ onMounted(() => {
   /* Room so absolute Quit does not cover the glyph on narrow screens */
   min-height: 2.5rem;
 }
-.lesson-quit {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 1;
+.session-quit {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0.4rem 0.85rem;
   font-size: 0.9rem;
+}
+.lesson-quit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+.review-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.15rem 0 0;
 }
 .lesson-trace {
   display: flex;
