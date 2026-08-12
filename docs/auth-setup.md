@@ -2,6 +2,18 @@
 
 Fude uses the same pattern as **food-intake-tracker**: magic-link email sign-in via Better Auth and Resend.
 
+## Session lifetime
+
+Better Auth stores a signed `session_token` cookie (HttpOnly) and a matching row in the `session` table.
+
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `session.expiresIn` | 1 year | Absolute login window from last refresh |
+| `session.updateAge` | 1 day | When the session is used after this age, expiry is extended again |
+| Magic link `expiresIn` | 10 minutes | One-time email link only — not how long you stay signed in |
+
+So: open the app at least once a year and you stay signed in. Daily use continuously rolls the cookie forward.
+
 ## What you need to do
 
 ### 1. Env vars
